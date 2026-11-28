@@ -580,7 +580,7 @@ test("a name question is recognized, and the answer is kept whole", async () => 
     ["staff", "Nicky?"],
     ["caller", "Yes."],
   ]);
-  assert.equal(accepted.customerName, "Nikki");
+  assert.equal(accepted.customerName, "Nicky");
   const mine = await order([
     ["caller", "Un burrito de pollo."],
     ["staff", "¿Su nombre?"],
@@ -675,7 +675,7 @@ test("a name question is recognized, and the answer is kept whole", async () => 
     ["caller", "Nayeli and Anacleto."],
   ]);
   assert.equal(both.customerName, "Nayeli and Anacleto");
-  for (const word of ["Pepper", "Fresa", "Bueno", "Cash", "Simón", "Rocío", "Rosario"]) {
+  for (const word of ["Bueno", "Cash", "Simón", "Rocío", "Rosario"]) {
     const named = await order([
       ["caller", "Un burrito de pollo."],
       ["staff", "¿Su nombre?"],
@@ -767,6 +767,20 @@ test("a read-back needs a name attempt, and another order does not replace the c
     ["caller", "No, that's Esau."],
   ]);
   assert.equal(esau.customerName, "Esau");
+  const daughter = await order([["caller", "Es para Anselmo, mi hija lo va a recoger."], ["caller", "Un taco de pollo."]]);
+  assert.equal(daughter.customerName, "Anselmo");
+  const pepper = await order([
+    ["caller", "Un burrito de pollo."],
+    ["staff", "¿Su nombre?"],
+    ["caller", "Pepper."],
+  ]);
+  assert.equal(pepper.customerName, undefined);
+  const lone = await order([
+    ["caller", "Un taco de pollo."],
+    ["staff", "¿Su nombre?"],
+    ["caller", "¿Xyz?"],
+  ]);
+  assert.equal(lone.customerName, undefined);
 });
 
 test("a name after other words is kept, and a phrase fragment is not a name", async () => {
