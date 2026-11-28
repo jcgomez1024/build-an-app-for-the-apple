@@ -829,105 +829,340 @@ function menuBlockWords(): Set<string> {
   menuBlock = new Set([...tally].filter(([, row]) => row.whole || row.other > 0).map(([word]) => word));
   return menuBlock;
 }
+/** A staff turn that asks the caller for the order name. "¿Cómo se llama?" about a dish does not. */
 function asksForOrderName(text: string): boolean {
-  return /\b(?:nombre|apellido|your\s+name|name\s+please|name\s+for(?:\s+the)?\s+order|c[oó]mo\s+(?:te|se)\s+llama|what(?:'s|\s+is)\s+your\s+name)\b/i.test(text || "");
+  const said = text || "";
+  if (/\bc[oó]mo\s+se\s+llama\b/iu.test(said) && !/\b(?:te\s+llamas?|su\s+nombre|tu\s+nombre|your\s+name)\b/iu.test(said)) return false;
+  return /(?:^|[¿¡\s])(?:nombre|apellido)\b/iu.test(said)
+    || /\b(?:your\s+name|last\s+name|name\s+please|name\s+for(?:\s+(?:the|your))?\s+order|under\s+what\s+name)\b/iu.test(said)
+    || /(?:^|[\s¿])name\s*\?/iu.test(said)
+    || /\bc[oó]mo\s+te\s+llamas?\b/iu.test(said)
+    || /\bqui[eé]n\s+(?:la\s+recoge|eres|es)\b/iu.test(said)
+    || /\bcon\s+qui[eé]n\s+hablo\b/iu.test(said)
+    || /\bpara\s+qui[eé]n\b/iu.test(said)
+    || /\bwho(?:'s|\s+is)\s+(?:it\s+for|picking(?:\s+it)?\s+up)\b/iu.test(said)
+    || /\bwhat(?:'s|\s+is)\s+(?:the\s+name|your\s+name)\b/iu.test(said)
+    || /\bcan\s+i\s+(?:get|have)\s+(?:a\s+|your\s+)?name\b/iu.test(said)
+    || readBackName(said) !== null;
 }
-function unclearAnswer(text: string): boolean {
-  const said = fold(text).replace(/['’]/g, "").replace(/[.?!,]+/g, " ").replace(/\s+/g, " ").trim();
-  return /^(?:yo\s+)?(?:si|sip|yes|yeah|ok|okay|okey|correcto|correct|fine|claro|nop|nope|nah|no|nel)\b/.test(said)
-    || /^(?:its|this is)\s+(?:okay|ok|fine|correct|the same|a large order|for pickup)\b/.test(said)
-    || /^(?:yes|si)\s+its\s+correct\b/.test(said)
-    || /^(?:mucho gusto|muchas gracias|buen(?:os|as)? dias?|alla en|ahora si|uju|ujum)\b/.test(said);
+/** A capitalized name immediately before "¿verdad?". A dish, a payment word, or "sí" is not one. */
+function readBackName(staff: string): string | null {
+  const match = String(staff || "").match(/\b(\p{Lu}[\p{L}'’.-]{1,}(?:\s+\p{Lu}[\p{L}'’.-]{1,}){0,2})\s*,\s*¿?\s*verdad\b/u);
+  return match ? personName(match[1]) : null;
+}
+/** Staff restates the name and moves on ("Josue. Muy bien"). A question is not a restatement. */
+function confirmedReadBack(staff: string): string | null {
+  const text = String(staff || "").trim();
+  if (!text || /^[¿?]/.test(text)) return null;
+  const match = text.match(/^(?:oh,?\s+)?(\p{Lu}[\p{L}'’.-]{1,}(?:\s+\p{Lu}[\p{L}'’.-]{1,}){0,2})\s*[,.]+\s*(?:muy,?\s+muy\s+bien|muy\s+bien|ok(?:ay)?|correcto)\b/iu);
+  return match ? personName(match[1]) : null;
+}
+/** Staff asks "Nicky?" after the caller answered. A dish or a bare "sí" is not a name. */
+function questionedName(staff: string): string | null {
+  const match = String(staff || "").trim().match(/^(\p{Lu}[\p{L}'’.-]{1,}(?:\s+\p{Lu}[\p{L}'’.-]{1,}){0,2})\s*\?$/u);
+  return match ? personName(match[1]) : null;
+}
+function personName(raw: string): string | null {
+  const parts = String(raw || "").split(/\s+/).filter(Boolean);
+  if (!parts.length || parts.length > 3) return null;
+  for (const part of parts) {
+    const word = plainName(part);
+    if (!word || word.length < 2 || menuBlockWords().has(word) || PAYMENT_WORD.has(word) || nonNameReply(part)) return null;
+  }
+  return parts.join(" ");
+}
+const NUMBER_WORD = /^(?:one|two|three|four|five|six|seven|eight|nine|ten|uno|una|unos|unas|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)$/;
+function orderShaped(text: string): boolean {
+  const words = fold(text).replace(/['’]/g, "").split(/[^a-z]+/).filter(Boolean);
+  if (!words.some((word) => NUMBER_WORD.test(word))) return false;
+  return words.some((word) => menuBlockWords().has(word) || /^(?:orden|ordenes|order|orders|side|sides)$/.test(word));
+}
+function doubledLetters(text: string): string[] {
+  const letters: string[] = [];
+  for (const match of String(text || "").matchAll(/\b(?:two|dos|double|con\s+doble|doble)\s+(\p{L})(?:\s*'?s)?\b/giu)) {
+    const letter = plainName(match[1]).slice(0, 1);
+    if (letter) letters.push(letter);
+  }
+  return letters;
+}
+function applyDoubles(name: string, letters: string[]): string {
+  let out = name;
+  for (const letter of letters) {
+    if ((out.match(new RegExp(letter, "giu")) || []).length !== 1) continue;
+    out = out.replace(new RegExp(letter, "iu"), (found) => found + found.toLowerCase());
+  }
+  return out;
+}
+/** "J O E L" is a spelling. "I A N Ian" keeps the spoken word instead. */
+function letterName(text: string): string | null {
+  const tokens = String(text || "").replace(/[.?!,¿¡]+/g, " ").trim().split(/\s+/).filter(Boolean);
+  const letters = tokens.filter((token) => plainName(token).length === 1);
+  const words = tokens.filter((token) => plainName(token).length > 1);
+  if (letters.length < 3 || words.length) return null;
+  const name = letters.map((token) => plainName(token)).join("");
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+function editDistance(left: string, right: string): number {
+  const rows = Array.from({ length: left.length + 1 }, (_, index) => [index]);
+  for (let col = 1; col <= right.length; col += 1) rows[0][col] = col;
+  for (let row = 1; row <= left.length; row += 1) {
+    for (let col = 1; col <= right.length; col += 1) {
+      const cost = left[row - 1] === right[col - 1] ? 0 : 1;
+      rows[row][col] = Math.min(rows[row - 1][col] + 1, rows[row][col - 1] + 1, rows[row - 1][col - 1] + cost);
+    }
+  }
+  return rows[left.length][right.length];
+}
+/** Staff's spelling replaces a close mishearing. The same name keeps the caller's accents. A different name does not. */
+function staffSpelling(caller: string, staff: string): string | null {
+  const left = fold(caller).replace(/[^a-z]/g, "");
+  const right = fold(staff).replace(/[^a-z]/g, "");
+  if (!left || !right || left === right) return null;
+  return editDistance(left, right) <= 2 ? staff : null;
+}
+function affirms(text: string): boolean {
+  const said = fold(text).replace(/['’]/g, "").replace(/[.?!,¿¡]+/g, " ").replace(/\s+/g, " ").trim();
+  return /^(?:si|sip|yes|yeah|ok|okay|okey|correcto|claro|asi es|that's right|thats right)\b/.test(said);
+}
+/** The whole reply is not a name. A real name that is also a word is not on this list. */
+function nonNameReply(text: string): boolean {
+  const said = fold(text).replace(/['’]/g, "").replace(/[.?!,¿¡]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!said) return true;
+  if (/\b(?:me llamo|my name is|soy)\b/.test(said)) return false;
+  if (/^(?:its|this is)\s+(?:okay|ok|fine|correct|the same|a large order|for pickup)$/.test(said)) return true;
+  if (/^(?:yes|si)\s+its\s+correct$/.test(said)) return true;
+  if (/^alla en\b/.test(said) || /^(?:no\s+)?entiendo$/.test(said) || /^un momento$/.test(said)) return true;
+  if (/^la otra\b/.test(said) || /^eso es$/.test(said) || /^yo si$/.test(said)) return true;
+  if (/^(?:tambien\s+)?(?:un|una|uno)\b/.test(said)) return true;
+  if (/\b(?:minutos?|minutes?)\b/.test(said) || /^las\s+\w+$/.test(said)) return true;
+  return /^(?:este|pues|mande|perdon|perdone|aja|sale|orale|ya|sure|wait|hold on|alright|all right|thatll be all|that will be all|thats it|thatll be it|para llevar|para recoger|llevar|recoger|pickup|delivery|to go|togo|ahorita|quince minutos|las tres|twenty minutes|lo de siempre|lo mismo|nada mas|es todo|card|mucho gusto|muchas gracias|buenos dias|buenas tardes|alla en|ahora si|uju|ujum|ok|okay|okey|si|sip|yes|yeah|no|nope|nah|nel|claro|correcto|muy bien|perfecto|esta bien|igual|creo|you serious|yo mas|the same|for pickup|a large order|large order|hello|hi|hey|hola|orden|pedido|casa|atras|hoy|otro|otra|yo)$/.test(said);
 }
 function showAnswer(token: string): string {
   const clean = token.replace(/^[^\p{L}]+|[^\p{L}'’-]+$/gu, "");
-  if (/^(?:y|e|de|del|la|las|los|and)$/i.test(clean)) return plainName(clean) === "del" ? "del" : clean.toLowerCase();
+  if (/^(?:y|e|el|de|del|la|las|los|and)$/i.test(clean)) return plainName(clean) === "del" ? "del" : clean.toLowerCase();
   if (/\p{Lu}/u.test(clean)) return clean;
   return clean.charAt(0).toLocaleUpperCase() + clean.slice(1);
 }
 function answerName(text: string, blocked: Set<string>): string | null {
-  const sentences = String(text || "").split(/(?<=[.!?])\s+/).map((part) => part.trim()).filter(Boolean);
-  const pieces = sentences.length ? sentences : [String(text || "")];
+  const original = String(text || "");
+  const explicit = original.match(/\b(?:it'?s|this is|soy|me llamo|my name(?:'s|\s+is)|i am|mi nombre es)\s+(.+)$/iu);
+  if (/^(?:hey|hi|hello|hola|buenas)\b/iu.test(original.trim()) && !explicit) return null;
+  const source = explicit ? explicit[1] : original;
+  const sentences = source.split(/(?<=[.!?])\s+/).map((part) => part.trim()).filter(Boolean);
+  const pieces = sentences.length ? sentences : [source];
   for (const piece of pieces) {
-    if (/[?¿]/.test(piece)) continue;
     const name = oneAnswer(piece, blocked);
     if (name) return name;
   }
   return null;
 }
 function oneAnswer(text: string, blocked: Set<string>): string | null {
-  let raw = String(text || "").replace(/[?¿!¡]+/g, " ").trim();
-  if (!raw || unclearAnswer(raw)) return null;
+  let raw = String(text || "").trim();
+  const question = /[?¿]/.test(raw);
+  if (nonNameReply(raw)) return null;
+  const asked = fold(raw).split(/[^a-z]+/).filter((word) => word.length >= 2);
+  if (/[?¿]/.test(raw) && asked.length > 3) return null;
+  raw = raw.replace(/[?¿!¡]+/g, " ");
   raw = raw.replace(/,?\s+y\s+es\b.*$/iu, "");
   raw = raw.replace(/,?\s*\b(?:por\s+favor|please|much[ií]simas\s+gracias|muchas\s+gracias|gracias|thanks|thank\s+you)\b.*$/iu, "").trim();
+  raw = raw.replace(/\b(?:con\s+)?doble\s+\p{L}\b/giu, " ");
+  raw = raw.replace(/\b(?:two|dos|double)\s+\p{L}\s*'?s?\b/giu, " ");
+  raw = raw.replace(/\bcon\s+hache\b/giu, " ");
   let prev = "";
   while (raw && raw !== prev) {
     prev = raw;
-    raw = raw.replace(/^(?:(?:ah|eh|oh|um|uh|mm+|uj[uú]|aj[aá]|ora|of|the)\b[\s,]*)+/iu, "");
+    raw = raw.replace(/^(?:(?:ah|eh|oh|um|uh|mm+|uj[uú]|aj[aá]|ora|of|the|s[ií]|yes|yeah|no|nope|nah|ok|okay)(?!\p{L})[\s,]*)+/iu, "");
+    raw = raw.replace(/^(?:esa|ese|eso|esta|este|esto)\s+/iu, "");
     raw = raw.replace(/^(?:[aoy])\s+/iu, "");
     raw = raw.replace(/^en\s+/iu, "");
     raw = raw.replace(/^(?:t[uú]|yo)\s+digo\s+/iu, "");
+    raw = raw.replace(/^(?:ponle|p[oó]nle|under|put\s+it\s+under|a\s+nombre\s+de)\s+/iu, "");
     raw = raw.replace(/^(?:ponga|ponme|dame)\s+(?:el\s+)?nombre\s+de\s+/iu, "");
-    raw = raw.replace(/^(?:(?:a|el)\s+)?nombre(?:\s+de)?\s+/iu, "");
-    raw = raw.replace(/^(?:hola|hi|hey|hello|mande|buenas)\s*,?\s+/iu, "");
-    raw = raw.replace(/^(?:me llamo|mi nombre es|my name is|this is|it'?s|i am|soy|mi apellido es)\s+/iu, "");
-    raw = raw.replace(/^(?:es\s+)?(?:para|for)\s+/iu, "");
-    raw = raw.replace(/^de\s+/iu, "").trim();
+    raw = raw.replace(/^(?:(?:a|el)\s+)?nombre\b\s*,?\s*(?:de\b\s*,?\s*)?/iu, "");
+    raw = raw.replace(/^(?:hola|hi|hey|hello|mande|buenas|thanks)\s*,?\s+/iu, "");
+    raw = raw.replace(/^(?:me llamo|mi nombre es|my name(?:'s|\s+is)|this is|it'?s|i am|soy|mi apellido es)\s+/iu, "");
+    raw = raw.replace(/^(?:(?:es\s+)?(?:para|for|d[eé])(?!\p{L})\s*,?\s*)+/iu, "");
+    raw = raw.replace(/\s+(?:y|and)\s+(?:para|for|de|a\s+nombre\s+de)\s+/giu, " y ");
+    raw = raw.trim();
   }
   raw = raw.replace(/\bsoy\s+/giu, " ").replace(/\s+/g, " ").trim();
   raw = raw.replace(/\s+ya$/iu, "").trim();
-  if (!raw || unclearAnswer(raw) || /\b(?:quiero|quisiera|servicio|domicilio|c[oó]rtale|abra)\b/iu.test(raw)) return null;
+  if (!raw || nonNameReply(raw) || orderShaped(raw) || /\b(?:quiero|quisiera|servicio|domicilio|c[oó]rtale|abra)\b/iu.test(raw)) return null;
+  if (/^con\s+/iu.test(raw)) {
+    const next = plainName(raw.replace(/^con\s+/iu, "").split(/\s+/)[0] || "");
+    if (menuBlockWords().has(next) || PAYMENT_WORD.has(next)) return null;
+  }
   const kept = [];
   for (const token of raw.split(/\s+/).filter(Boolean)) {
     const word = plainName(token);
-    if (!word || blocked.has(word)) continue;
+    if (!word || (word.length < 2 && !/^(?:y|e)$/.test(word))) continue;
+    if (PAYMENT_WORD.has(word)) continue;
     if (kept.length && plainName(kept[kept.length - 1]) === word) continue;
     kept.push(token);
   }
-  const content = kept.filter((token) => !/^(?:y|e|de|del|la|las|los|and)$/i.test(token));
-  const dropped = raw.split(/\s+/).filter(Boolean).length > kept.length;
+  const content = kept.filter((token) => !/^(?:y|e|el|de|del|la|las|los|and)$/i.test(plainName(token)));
   if (!content.length || kept.length > 4) return null;
-  if (dropped && !content.some((token) => plainName(token).length >= 3)) return null;
+  if (content.some((token) => /[a-z]{2}(?:ar|er|ir)(?:me|te|se|le|lo|la|nos|los|las)$/i.test(plainName(token)))) return null;
+  if (question && content.length === 1 && plainName(content[0]).length > 4 && /[aei]r$/i.test(plainName(content[0]))) return null;
+  if (content.every((token) => NUMBER_WORD.test(plainName(token)))) return null;
+  if (content.every((token) => nonNameReply(token))) return null;
+  if (content.every((token) => blocked.has(plainName(token)))) return null;
   return kept.map(showAnswer).join(" ").replace(/\s+/g, " ").trim();
-}
-/** Words from the caller's order, not from a greeting and not from the name they stated inside that turn. */
-function wordsInOrder(turns: Turn[], answerAt: number): Set<string> {
-  const words = new Set<string>();
-  const glue = new Set("de del la las los el un una y and the for para con sin por una unos unas".split(" "));
-  turns.forEach((turn, index) => {
-    if (index === answerAt || (turn.speaker && turn.speaker !== "caller")) return;
-    let text = String(turn.text || "").trim();
-    text = text.replace(/^(?:hi|hey|hello|hola|mande|buenas)\s*,?\s+\p{L}+/iu, " ");
-    text = text.replace(/\b(?:me llamo|mi nombre es|my name is|this is|it'?s|i am|soy|mi apellido es)\s+\p{L}+(?:\s+\p{L}+){0,3}/giu, " ");
-    for (const token of text.split(/[^\p{L}]+/u)) {
-      const word = plainName(token);
-      if (word.length >= 3 && !glue.has(word)) words.add(word);
-    }
-  });
-  return words;
 }
 /**
  * The order name is the caller's answer when staff asks for the name for the order.
  * No greeting, readback, para-phrase, or order text supplies it. Unclear answers stay blank.
  */
-function nameForOrder(turns: Turn[]): string | null {
+function orderedDishWords(turns: Turn[], skip: number[]): Set<string> {
   const menu = menuBlockWords();
+  const words = new Set<string>();
+  const glue = new Set("de del las los para con sin por uno una unos unas and the for with".split(" "));
+  const skipAt = new Set(skip);
+  turns.forEach((turn, index) => {
+    if (skipAt.has(index) || (turn.speaker && turn.speaker !== "caller")) return;
+    let text = String(turn.text || "");
+    text = text.replace(/\b(?:me llamo|mi nombre es|my name is|this is|it'?s|i am|soy)\s+\p{L}+(?:\s+\p{L}+){0,3}/giu, " ");
+    text = text.replace(/\b(?:a\s+nombre\s+de|nombre\s+de|para|for)\s+\p{L}+(?:\s+\p{L}+){0,2}/giu, " ");
+    const parts = text.split(/[^\p{L}]+/u).map(plainName).filter(Boolean);
+    if (!parts.some((word) => menu.has(word) || /^(?:quiero|quisiera|dame|ponme|pido)$/.test(word))) return;
+    const lead = new Set("un una uno unos unas dos tres cuatro cinco six one two three four five quiero quisiera dame ponme pido".split(" "));
+    parts.forEach((word, index) => {
+      if (word.length < 3 || glue.has(word)) return;
+      if (menu.has(word) || PAYMENT_WORD.has(word) || lead.has(parts[index - 1] || "")) words.add(word);
+    });
+  });
+  return words;
+}
+function callerAfter(turns: Turn[], staffIndex: number): string {
+  for (let cursor = staffIndex + 1; cursor < turns.length; cursor += 1) {
+    const next = turns[cursor];
+    if (next.speaker === "staff" && String(next.text || "").trim()) return "";
+    const said = String(next.text || "").trim();
+    if ((!next.speaker || next.speaker === "caller") && said) return said;
+  }
+  return "";
+}
+/** The caller says no to the spelling staff just read back. */
+function callerRejects(turns: Turn[], staffIndex: number, confirmed: string): boolean {
+  const head = plainName(confirmed.split(/\s+/)[0] || "");
+  for (let cursor = staffIndex + 1; cursor < turns.length; cursor += 1) {
+    const next = turns[cursor];
+    if (next.speaker === "staff" && String(next.text || "").trim()) return false;
+    const said = String(next.text || "").trim();
+    if ((!next.speaker || next.speaker === "caller") && said) return /^\s*no\b/iu.test(said) && !new RegExp(`\\b${head}\\b`, "i").test(said);
+  }
+  return false;
+}
+/** A name the caller gives with an explicit cue. The words after the cue are checked like an answer. */
+function volunteeredName(text: string, blocked: Set<string>): string | null {
+  const said = String(text || "").trim();
+  if (!said || nonNameReply(said)) return null;
+  if (/^(?:hey|hi|hello|hola|buenas)\b/iu.test(said) && !/\b(?:it'?s|this is|soy|me llamo|my name(?:'s|\s+is)|a\s+nombre\s+de|put\s+it\s+under|under|es\s+para|para)\b/iu.test(said)) return null;
+  const cues = [
+    /\ba\s+nombre\s+de\s+(.+)$/iu,
+    /\bput\s+it\s+under\s+(.+)$/iu,
+    /\bes\s+para\s+(.+)$/iu,
+    /\bme\s+llamo\s+(.+)$/iu,
+    /\bmy\s+name(?:'s|\s+is)\s+(.+)$/iu,
+    /\bthis\s+is\s+(.+)$/iu,
+    /\bit'?s\s+(.+)$/iu,
+    /\bunder\s+(.+)$/iu,
+    /\bsoy\s+(.+)$/iu,
+    /\bpara\s+(.+)$/iu,
+  ];
+  for (const cue of cues) {
+    const match = said.match(cue);
+    if (!match) continue;
+    let rest = match[1].split(/(?<=[.!?])\s+/)[0] || match[1];
+    rest = rest.split(/\s+\bwith\b/iu)[0];
+    rest = rest.split(/\s*,?\s+(?:y\s+)?(?:quiero|quisiera|dame|ponme|pido|can\s+i\b|i(?:'ll|\s+will)|\d+|two|three|four|five|six|seven|eight|nine|ten|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|un|una|uno)\b/iu)[0];
+    const comma = rest.match(/^(.*?),+\s*(.*)$/);
+    if (comma && !/^(?:y|and)\s+(?:(?:para|de|for|a\s+nombre\s+de)\s+)?(?!(?:la|el|los|las|un|una|es)\b)\p{L}/iu.test(comma[2])) rest = comma[1];
+    const name = oneAnswer(rest, blocked);
+    if (name) return name;
+  }
+  return null;
+}
+/**
+ * The order name is the caller's answer when staff asks, or a name the caller volunteers with an explicit cue.
+ * An answer to the question wins over a name volunteered earlier. An accepted read-back keeps that spelling.
+ */
+function nameForOrder(turns: Turn[]): string | null {
   const all = turns || [];
+  const answerAt = new Set<number>();
   let found: string | null = null;
+  let affirmed = false;
+  let answeredAt = -1;
   for (let index = 0; index < all.length; index += 1) {
     const turn = all[index];
     if (turn.speaker !== "staff" || !asksForOrderName(turn.text || "")) continue;
-    let answerAt = -1;
-    for (let cursor = index + 1; cursor < all.length; cursor += 1) {
-      if (!all[cursor].speaker || all[cursor].speaker === "caller") {
-        if (String(all[cursor].text || "").trim()) { answerAt = cursor; break; }
+    const surnameAsk = /\b(?:apellido|last\s+name)\b/i.test(turn.text || "");
+    const read = readBackName(turn.text || "");
+    const answers: number[] = [];
+    let cursor = index + 1;
+    let skippedStaff = false;
+    for (; cursor < all.length && answers.length < 3; cursor += 1) {
+      const next = all[cursor];
+      if (next.speaker === "staff" && String(next.text || "").trim()) {
+        if (!answers.length && !skippedStaff && !asksForOrderName(next.text || "")) {
+          skippedStaff = true;
+          continue;
+        }
+        break;
       }
+      if ((!next.speaker || next.speaker === "caller") && String(next.text || "").trim()) answers.push(cursor);
     }
-    if (answerAt < 0) continue;
-    const blocked = new Set<string>([...menu, ...PAYMENT_WORD, ...wordsInOrder(all, answerAt)]);
-    const name = answerName(all[answerAt].text || "", blocked);
-    if (name) found = name;
+    if (!answers.length) continue;
+    for (const at of answers) answerAt.add(at);
+    const callerText = answers.map((at) => all[at].text || "").join(" ");
+    const spelled = doubledLetters(callerText);
+    if (read && affirms(callerText) && !spelled.length) {
+      found = read;
+      affirmed = true;
+      answeredAt = answers[answers.length - 1];
+      continue;
+    }
+    const blocked = new Set<string>([...orderedDishWords(all, answers), ...PAYMENT_WORD]);
+    let name: string | null = null;
+    let spelledLetters = false;
+    for (const at of answers) {
+      const said = all[at].text || "";
+      const letters = letterName(said);
+      if (letters && !doubledLetters(said).length) {
+        name = letters;
+        spelledLetters = true;
+        continue;
+      }
+      const piece = answerName(said, blocked);
+      if (piece) name = applyDoubles(piece, doubledLetters(said));
+    }
+    if (name) name = applyDoubles(name, spelled);
+    const staffAfter = cursor < all.length && all[cursor].speaker === "staff" ? String(all[cursor].text || "") : "";
+    const confirmed = confirmedReadBack(staffAfter);
+    const corrected = confirmed && name && !spelled.length && !spelledLetters && !callerRejects(all, cursor, confirmed) ? staffSpelling(name, confirmed) : null;
+    const askedBack = questionedName(staffAfter);
+    const accepted = !corrected && askedBack && name && !spelledLetters && affirms(callerAfter(all, cursor)) ? staffSpelling(name, askedBack) : null;
+    if (corrected || accepted) name = corrected || accepted;
+    if (!name) continue;
+    if (surnameAsk && found && !affirmed) {
+      const first = found.split(/\s+/)[0];
+      if (plainName(name) !== plainName(first) && !name.toLowerCase().startsWith(first.toLowerCase())) found = `${found} ${name}`.replace(/\s+/g, " ").trim();
+      continue;
+    }
+    if (affirmed && !/\b(?:soy|me llamo|my name is|it'?s|this is|i am)\b/i.test(callerText)) continue;
+    found = name;
+    affirmed = false;
+    answeredAt = answers[answers.length - 1];
   }
+  const blocked = new Set<string>([...orderedDishWords(all, [...answerAt]), ...PAYMENT_WORD]);
+  all.forEach((turn, index) => {
+    if (answerAt.has(index) || (turn.speaker && turn.speaker !== "caller")) return;
+    if (answeredAt >= 0 && index < answeredAt) return;
+    const name = volunteeredName(turn.text || "", blocked);
+    if (!name) return;
+    found = name;
+    answeredAt = index;
+  });
   return found;
 }
 /** Shadow name only. The live name function is not changed. The order name is only the answer to the name question. */
