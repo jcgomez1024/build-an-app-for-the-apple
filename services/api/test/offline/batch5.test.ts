@@ -693,6 +693,82 @@ test("a name question is recognized, and the answer is kept whole", async () => 
   }
 });
 
+test("a read-back needs a name attempt, and another order does not replace the caller", async () => {
+  const serious = await order([
+    ["caller", "Un taco de pollo."],
+    ["staff", "¿Su nombre?"],
+    ["caller", "Okay. You serious? Yeah."],
+    ["staff", "Oscar. Ok, Oscar."],
+  ]);
+  assert.equal(serious.customerName, undefined);
+  const fuller = await order([
+    ["caller", "Un taco de pollo."],
+    ["staff", "¿Su nombre?"],
+    ["caller", "Rigoberta."],
+    ["staff", "Roberta, muy bien."],
+  ]);
+  assert.equal(fuller.customerName, "Rigoberta");
+  const closing = await order([
+    ["caller", "Un taco de pollo."],
+    ["staff", "¿Su nombre?"],
+    ["caller", "No, that would be everything."],
+    ["caller", "Marisol."],
+  ]);
+  assert.equal(closing.customerName, "Marisol");
+  const request = await order([
+    ["caller", "Un taco de pollo."],
+    ["staff", "¿Su nombre?"],
+    ["caller", "Ah, bueno, ¿me puede agregar un taco?"],
+    ["staff", "¿Marisol?"],
+    ["caller", "Sí."],
+  ]);
+  assert.equal(request.customerName, "Marisol");
+  const denied = await order([
+    ["caller", "Un taco de pollo."],
+    ["staff", "¿Su nombre?"],
+    ["caller", "¿Trus?"],
+    ["staff", "¿Bruno?"],
+    ["caller", "No."],
+  ]);
+  assert.equal(denied.customerName, undefined);
+  const accepted = await order([
+    ["caller", "Un taco de pollo."],
+    ["staff", "¿Su nombre?"],
+    ["caller", "¿Trus?"],
+    ["staff", "¿Bruno?"],
+    ["caller", "Sí."],
+  ]);
+  assert.equal(accepted.customerName, "Bruno");
+  for (const cue of ["Es para que lo anoten.", "Soy la que habló ayer.", "Para el de la esquina.", "A nombre de mi primo.", "Gonna be pickup.", "My first time ordering."]) {
+    const junk = await order([["caller", cue], ["caller", "Un taco de pollo."]]);
+    assert.equal(junk.customerName, undefined, cue);
+  }
+  const ofelia = await order([
+    ["caller", "Un taco de pollo."],
+    ["staff", "¿Su nombre?"],
+    ["caller", "Gracias Laura, Ofelia."],
+  ]);
+  assert.equal(ofelia.customerName, "Ofelia");
+  const fragment = await order([
+    ["caller", "Un taco de pollo."],
+    ["staff", "¿Su nombre?"],
+    ["caller", "Lo, papas con nopales."],
+  ]);
+  assert.notEqual(fragment.customerName, "Lo");
+  const article = await order([
+    ["caller", "Un taco de pollo."],
+    ["staff", "¿Su nombre?"],
+    ["caller", "El Chaparro."],
+  ]);
+  assert.equal(article.customerName, "Chaparro");
+  const esau = await order([
+    ["caller", "Un taco de pollo."],
+    ["staff", "¿Su nombre?"],
+    ["caller", "No, that's Esau."],
+  ]);
+  assert.equal(esau.customerName, "Esau");
+});
+
 test("a name after other words is kept, and a phrase fragment is not a name", async () => {
   const mid = await order([
     ["caller", "Son dos tortas. A nombre de Lorena."],
