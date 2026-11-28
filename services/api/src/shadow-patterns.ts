@@ -605,15 +605,15 @@ function isOrdinary(token: string): boolean {
   return grammatical(plainName(token));
 }
 const SHOP_WORD = new Set("cocina elvis".split(" "));
-const ADDRESS_WORD = new Set("jefe jefa patron patrona mija mijo joven guero wero compa comadre compadre boss buddy hon babe dude bro mano carnal rey reina amor corazon parce hermano hermana senor senora senorita don dona amigo amiga".split(" "));
+const ADDRESS_WORD = new Set("jefe jefa patron patrona mija mijo joven compa comadre compadre boss buddy hon babe dude bro mano carnal amor corazon parce hermano hermana senor senora senorita don dona amigo amiga".split(" "));
 const EVERYDAY = new Set(`
-gallo gallina gallo pastor olive oliva mora moras fresa fresas pepper peppers pepino pepinos
+gallo gallina gallo pastor olive oliva fresa fresas pepper peppers pepino pepinos
 flauta flautas atole champurrado brownie brownies ginger jengibre basil albahaca canela coco cocos concha conchas
 aguacate aguacates jitomate tomate cebolla ajo cilantro limon lima naranja manzana platano banana mango papaya
 sandia melon uva durazno pera pina pina nuez almendra cacahuate elote esquite churro churros cuerno oreja
 chipotle jalapeno serrano habanero poblano chile salsa guacamole frijol arroz tortilla pan bolillo telera
 crema queso leche cafe te agua refresco soda jugo horchata jamaica tamarindo chocolate vainilla cajeta
-dulce pastel galleta helado nieve paleta chicle avena cereal sopa caldo consome mole adobo asada pollo
+pastel galleta helado nieve paleta chicle avena cereal sopa caldo consome mole adobo asada pollo
 res puerco cerdo pescado camaron atun salmon huevo tocino jamon salchicha hamburguesa pizza pasta ensalada
 fruta postre botana snack chips papas doritos cheetos cookie cake pie donut bagel waffle pancake bacon
 sausage butter syrup ketchup mustard mayo vinegar aceite arroz queso frijol tortilla taco burrito quesadilla
@@ -621,18 +621,18 @@ gordita sope huarache tostada enchilada chimichanga fajita nachos tamal tamales 
 carnitas chorizo longaniza tripa lengua cabeza buche suadero nopal nopales chilaquiles sincronizada gringa
 volcan totopo masa harina azucar sal miel mermelada mantequilla requeson yogurt paleta dona pay muffin
 cupcake croissant granola sandwich burger hotdog lasagna sushi ramen espresso latte cappuccino matcha
-limonada naranjada smoothie malteada milkshake cerveza vino tequila mezcal pulque michelada margarita
+limonada naranjada smoothie malteada milkshake cerveza vino tequila mezcal pulque michelada
 zarzamora frambuesa arandano blueberry strawberry raspberry blackberry grape apple orange lemon lime
 banana watermelon peach pear cherry cucumber tomato onion garlic avocado lettuce carrot potato corn bean
 rice flour sugar salt honey cinnamon clove cumin oregano mint vanilla cocoa cacao butter cheese cream milk
 egg bread chicken steak fish shrimp tuna ham pork beef lamb turkey pickle olive pepino cucumber
 ventana puerta mesa silla casa carro coche telefono celular llave bolsa caja hammer martillo clavo tornillo
 door window table chair house car phone key bag box nail tool herramientas
-lunes martes miercoles jueves viernes sabado domingo monday tuesday wednesday thursday friday saturday sunday
+lunes martes miercoles jueves viernes sabado monday tuesday wednesday thursday friday saturday sunday
 luego ahorita orita manana hoy ayer tarde noche pronto temprano rato ratito hora minuto despues antes ahora
 entonces mientras paso llego vengo voy tarde temprano poquito picante tostadito doradito
 dinero cash money efectivo cambio billete moneda peso dolar penny nickel dime quarter dollar bucks
-exacto totalmente totally gotcha gotchya arre andele andale simon va dale orale okey okie dokie yup yep
+exacto totalmente totally gotcha gotchya arre andele andale va dale orale okey okie dokie yup yep
 yeah nah nope kinda sorta basically literally honestly really whatever anyway alrighty problem worries
 bet roger copy affirmative definitely absolutely exactly correct righto sale vale listo cierto verdad
 ta bueno perfecto claro correcto
@@ -645,10 +645,17 @@ function commonWord(word: string): boolean {
   if (SHOP_WORD.has(word) || ADDRESS_WORD.has(word) || EVERYDAY.has(word) || FOOD.has(word) || PAYMENT_WORD.has(word) || FUNCTION_WORD.has(word)) return true;
   return NOT_NAME.has(word) || ORDINARY.has(word) || ADJECTIVE.has(word) || ADVERB.has(word) || PRONOUN.has(word);
 }
-function questionGarble(word: string): boolean {
-  if (word.length < 3 || word.length > 5) return false;
-  const vowels = (word.match(/[aeiou]/g) || []).length;
-  return vowels < 2 && /^[^aeiou]{2}/.test(word);
+const CLOSED_TIME = new Set("enero febrero marzo septiembre setiembre octubre noviembre diciembre january february march september october november december primavera verano otono invierno spring summer autumn fall winter".split(" "));
+/** A reply with clause or phrase structure is not a person's name. A bare name still is. */
+function phraseNotName(shape: string): boolean {
+  if (/\b(?:dentro|sobre|hacia|desde|durante|mientras)\b/.test(shape)) return true;
+  if (/\b(?:you|we|they|i|he|she|le|les)\b/.test(shape) && /\b(?:got|get|have|has|had|do|does|did|habla|es|esta|recoge|pasa|llamo)\b/.test(shape)) return true;
+  if (/^(?:his|her|their|our|my)\s+\S/.test(shape)) return true;
+  if (/\byou\b/.test(shape)) return true;
+  if (/^(?:no\s+)?(?:le\s+)?habla\b/.test(shape)) return true;
+  const words = shape.split(/\s+/).filter(Boolean);
+  if (words.length === 1 && CLOSED_TIME.has(words[0])) return true;
+  return false;
 }
 function courtesyPhrase(text: string): boolean {
   const said = fold(text);
@@ -898,6 +905,10 @@ function asksForOrderName(text: string): boolean {
     || /\bwhat(?:'s|\s+is)\s+(?:the\s+name|your\s+name)\b/iu.test(said)
     || /\bcan\s+i\s+(?:get|have)\s+(?:a\s+|your\s+)?name\b/iu.test(said)
     || /\bunder\s+\p{L}{2,}\s*\?/iu.test(said)
+    || /\bwho(?:'s|\s+is|\s+should)\b[^?]{0,40}\b(?:under|for|name)\b/iu.test(said)
+    || /\bwhose\s+name\b/iu.test(said)
+    || /\bwhat\s+name\s+should\b/iu.test(said)
+    || /\bput\s+(?:this|it)\s+under\b/iu.test(said)
     || readBackName(said) !== null
     || /\s/.test(questionedName(said) || "");
 }
@@ -918,7 +929,7 @@ function statedName(staff: string): string | null {
   const match = String(staff || "").trim().match(/^(\p{Lu}[\p{L}'’.-]{2,}(?:\s+\p{Lu}[\p{L}'’.-]{2,}){0,2})\.?\s*$/u);
   return match ? personName(match[1]) : null;
 }
-const GREETING_TITLE = new Set("senor senora senorita joven amigo amiga mano don dona jefe jefa patron patrona mija mijo guero wero compa boss buddy hon babe dude bro carnal rey reina parce".split(" "));
+const GREETING_TITLE = new Set("senor senora senorita joven amigo amiga mano don dona jefe jefa patron patrona mija mijo compa boss buddy hon babe dude bro carnal parce".split(" "));
 /** "Buenas tardes, Agustín" when the caller never states another name. A title is not that. */
 function staffGreetingName(turns: Turn[]): string | null {
   for (const turn of turns) {
@@ -1072,6 +1083,7 @@ function oneAnswer(text: string, blocked: Set<string>, fromCue = false): string 
   raw = raw.replace(/^[¿]?\s*perd[oó]n\s*\??\s*/iu, "");
   if (closingReply(raw) || fillerRequest(raw) || (!fromCue && shortQuestion(raw)) || chatter(raw)) return null;
   const shape = fold(raw).replace(/['’]/g, "").replace(/[.?!,¿¡]+/g, " ").replace(/\s+/g, " ").trim();
+  if (phraseNotName(shape)) return null;
   if (/^(?:bien|muy|medio|doble|triple|media)\s+\S/.test(shape)) return null;
   if (/^(?:al\s+rat(?:o|ito)|ahorita|orita|media\s+hora)\b/.test(shape)) return null;
   if (/\b(?:frecuente|habitual|seguido)\b/.test(shape)) return null;
@@ -1127,7 +1139,9 @@ function oneAnswer(text: string, blocked: Set<string>, fromCue = false): string 
   raw = raw.replace(/\s+\b(?:est[aá]\s+muy\s+bien|muy\s+bien|est[aá]\s+bien|okey|okay|gracias|thanks|yup|yep|por\s+favor)\b.*$/iu, "").trim();
   raw = raw.replace(/\s+\b(?:calle|avenida|street|avenue|drive|road)\b.*$/iu, "").trim();
   raw = raw.replace(/\b(?:c[oó]rtale|c[oó]rtalo|c[oó]rtela)\b/giu, " ").replace(/\s+/g, " ").trim();
-  raw = raw.replace(/^(?:it'?s|its)\s+/iu, "").trim();
+  raw = raw.replace(/^(?:it'?s|its|name(?:'s|\s+is)|that(?:'d|\s+would|\s+will)\s+be)\s+/iu, "").trim();
+  raw = raw.replace(/\s+\b(?:mi|su|mis|sus|my|his|her)\b.*$/iu, "").trim();
+  raw = raw.replace(/\s+\blo\s+(?:recoge|pasa|va)\b.*$/iu, "").trim();
   if (!raw || nonNameReply(raw) || orderShaped(raw) || /\b(?:quiero|quisiera|servicio|domicilio|abra)\b/iu.test(raw)) return null;
   if (/^con\s+/iu.test(raw)) {
     const next = plainName(raw.replace(/^con\s+/iu, "").split(/\s+/)[0] || "");
@@ -1149,7 +1163,7 @@ function oneAnswer(text: string, blocked: Set<string>, fromCue = false): string 
   if (question && content.length === 1 && plainName(content[0]).length > 4 && /[aei]r$/i.test(plainName(content[0]))) return null;
   if (content.every((token) => NUMBER_WORD.test(plainName(token)))) return null;
   if (content.every((token) => nonNameReply(token))) return null;
-  if (question && content.length === 1 && questionGarble(plainName(content[0]))) return null;
+  if (content.some((token) => FUNCTION_WORD.has(plainName(token)))) return null;
   if (content.every((token) => blocked.has(plainName(token)) || menuBlockWords().has(plainName(token)) || commonWord(plainName(token)))) return null;
   if (/^(?:sin|con)\s+/iu.test(String(text || ""))) return null;
   return kept.map(showAnswer).join(" ").replace(/\s+/g, " ").trim();
@@ -1311,6 +1325,7 @@ function volunteeredName(text: string, blocked: Set<string>): string | null {
     /\bit'?s\s+(.+)$/iu,
     /\bunder\s+(.+)$/iu,
     /\bsoy\s+(.+)$/iu,
+    /\bhabla\s+(?!su\b|la\b|el\b|le\b)(.+)$/iu,
     /\bfor\s+(?!pickup\b|the\b|a\b|an\b|now\b|carry\b)(.+)$/iu,
     /\bpara\s+(.+)$/iu,
   ];
@@ -1397,8 +1412,8 @@ function nameForOrder(turns: Turn[]): string | null {
       const spelling = !!letters && !doubledLetters(said).length;
       const piece = spelling ? letters : answerName(said, blocked);
       if (!piece) {
-        const garble = said.match(/(\p{L}{3,5})\s*\??\s*$/u);
-        if (garble && questionGarble(plainName(garble[1]))) attempt = garble[1];
+        const garble = said.match(/(\p{L}{3,5})\s*\?\s*$/u);
+        if (garble) attempt = garble[1];
         continue;
       }
       const next = applyDoubles(piece, doubledLetters(said));
@@ -1414,7 +1429,9 @@ function nameForOrder(turns: Turn[]): string | null {
     const staffAfter = cursor < all.length && all[cursor].speaker === "staff" ? String(all[cursor].text || "") : "";
     const confirmed = confirmedReadBack(staffAfter);
     const repeated = confirmed && name ? repeatsOwnName(all, cursor, name) : false;
-    const corrected = confirmed && name && !spelled.length && !spelledLetters && !callerRejects(all, cursor, confirmed) ? staffSpelling(name, confirmed, repeated) : null;
+    const clearSaid = !/[?¿-]/.test(callerText) && !stutterAttempt(callerText);
+    const smallFix = !!name && !!confirmed && plainName(name).length >= 4 && !plainName(confirmed).includes(plainName(name)) && editDistance(plainName(name), plainName(confirmed)) <= 2;
+    const corrected = confirmed && name && !spelled.length && !spelledLetters && !callerRejects(all, cursor, confirmed) && (!clearSaid || smallFix) ? staffSpelling(name, confirmed, repeated) : null;
     const attemptHead = plainName((attempt || "").split(/\s+/)[0] || "");
     if (!name && attemptHead && new RegExp(`\\b${attemptHead}\\b`).test(fold(staffAfter))) name = oneAnswer(attempt, blocked);
     if (corrected) name = corrected;
@@ -1424,10 +1441,11 @@ function nameForOrder(turns: Turn[]): string | null {
       if (repaired) name = repaired;
     }
     const heard = statedName(staffAfter) || confirmed;
-    const shaky = /\p{L}{1,4}(?:-\p{L}{1,4}){1,}/u.test(callerText) || stutterAttempt(callerText) || (plainName(name || "").length <= 3 && ((plainName(name || "").match(/[aeiou]/g) || []).length < 2));
-    if (name && !spelledLetters && heard && shaky && plainName(name) !== plainName(heard) && !hOnlyEdit(plainName(name), plainName(heard)) && !repeatsOwnName(all, cursor, name)) name = heard;
+    const shaky = /\p{L}{1,8}(?:-\p{L}{1,8}){1,}/u.test(callerText) || stutterAttempt(callerText);
+    if (name && !spelledLetters && heard && shaky && (/-/u.test(callerText) || plainName(name).replace(/-/g, "") !== plainName(heard)) && !hOnlyEdit(plainName(name).replace(/-/g, ""), plainName(heard)) && !repeatsOwnName(all, cursor, name)) name = heard;
+    else if (name && !spelledLetters && heard && plainName(name).length <= 4 && editDistance(plainName(name), plainName(heard)) > 2 && !repeatsOwnName(all, cursor, name)) name = heard;
     const prompted = staffPromptName(turn.text || "");
-    if (prompted && affirms(callerText) && (!name || commonWord(plainName(name)))) name = prompted;
+    if (prompted && !/^\s*no\b/iu.test(callerText) && (!name || commonWord(plainName(name)) || phraseNotName(fold(callerText)))) name = prompted;
     const askedBack = questionedName(staffAfter);
     const afterReply = callerAfter(all, cursor);
     const garbled = /[?¿]/.test(callerText) && !!name && editDistance(plainName(name), plainName(askedBack || name)) > 2;
@@ -1474,7 +1492,7 @@ function nameForOrder(turns: Turn[]): string | null {
     if (turn.speaker && turn.speaker !== "caller") continue;
     const text = String(turn.text || "");
     const said = fold(text);
-    if (/\bhabla\s+su\b/.test(said) || /\bno\s+est[aá]\b/.test(said)) denyGreeting = true;
+    if (/\bhabla\s+su\b/.test(said) || /\ble\s+habla\b/.test(said) || /\bhabla\s+(?:la|el)\b/.test(said) || /\bno\s+est[aá]\b/.test(said)) denyGreeting = true;
     if (greeting && new RegExp(`\\bno\\s+soy\\s+${plainName(greeting)}\\b`).test(said)) denyGreeting = true;
     if (/\bsoy\s+(?:su|el|la|tu)\b/.test(said)) denyGreeting = true;
     const repair = text.match(/\bno\s+soy\s+\p{L}[\p{L}'’.-]*,?\s+soy\s+(\p{L}[\p{L}'’.-]{2,})/iu);

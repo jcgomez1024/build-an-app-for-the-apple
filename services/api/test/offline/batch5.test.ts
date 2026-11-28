@@ -1080,7 +1080,7 @@ test("a name said like a question stays, and a phrase that is not a name does no
     ["staff", "¿Su nombre?"],
     ["caller", "Simón."],
   ]);
-  assert.equal(simon.customerName, undefined);
+  assert.equal(simon.customerName, "Simón");
   for (const word of ["Gallo", "Pastor", "Olive", "Bueno", "Cash", "Flautas", "Atole", "Pepino", "Ventana", "Lunes", "Dinero", "Hammer", "Exacto", "Gotcha"]) {
     const everyday = await order([
       ["caller", "Una quesadilla de queso."],
@@ -1130,10 +1130,67 @@ test("a name said like a question stays, and a phrase that is not a name does no
     ["staff", "Mario."],
   ]);
   assert.equal(syllables.customerName, "Mario");
-  const garble = await order([
+  for (const word of ["Brad", "Flor", "Fran", "Trish", "Blas", "Rosa", "Dulce", "Rey", "Domingo", "Margarita", "Mora"]) {
+    const kept = await order([
+      ["caller", "Una quesadilla de queso."],
+      ["staff", "¿Su nombre?"],
+      ["caller", `¿${word}?`],
+    ]);
+    assert.equal(kept.customerName, word, word);
+  }
+  const guero = await order([
     ["caller", "Una quesadilla de queso."],
     ["staff", "¿Su nombre?"],
-    ["caller", "¿Fris?"],
+    ["caller", "El Güero."],
   ]);
-  assert.equal(garble.customerName, undefined);
+  assert.equal(guero.customerName, "Güero");
+  const soon = await order([
+    ["caller", "Una quesadilla de queso."],
+    ["staff", "¿Su nombre?"],
+    ["caller", "Dentro de poco."],
+  ]);
+  assert.equal(soon.customerName, undefined);
+  const got = await order([
+    ["caller", "Una quesadilla de queso."],
+    ["staff", "Under Rhonda?"],
+    ["caller", "You got it."],
+  ]);
+  assert.equal(got.customerName, "Rhonda");
+  const whose = await order([
+    ["caller", "Una quesadilla de queso."],
+    ["staff", "Whose name is it under?"],
+    ["caller", "Brad."],
+  ]);
+  assert.equal(whose.customerName, "Brad");
+  const put = await order([
+    ["caller", "Una quesadilla de queso."],
+    ["staff", "Who should I put this under?"],
+    ["caller", "Flor."],
+  ]);
+  assert.equal(put.customerName, "Flor");
+  const wife = await order([
+    ["caller", "Una quesadilla de queso."],
+    ["staff", "¿Su nombre?"],
+    ["caller", "His wife."],
+  ]);
+  assert.equal(wife.customerName, undefined);
+  const daughter = await order([
+    ["staff", "Buenas tardes, Agustín."],
+    ["caller", "No, le habla la hija."],
+  ]);
+  assert.equal(daughter.customerName, undefined);
+  const split = await order([
+    ["caller", "Una quesadilla de queso."],
+    ["staff", "¿Su nombre?"],
+    ["caller", "Fer-nan-do."],
+    ["staff", "Fernando."],
+  ]);
+  assert.equal(split.customerName, "Fernando");
+  const ana = await order([
+    ["caller", "Una quesadilla de queso."],
+    ["staff", "¿Su nombre?"],
+    ["caller", "Ana."],
+    ["staff", "Juana."],
+  ]);
+  assert.equal(ana.customerName, "Ana");
 });
