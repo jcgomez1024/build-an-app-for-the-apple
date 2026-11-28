@@ -775,10 +775,22 @@ test("a read-back needs a name attempt, and another order does not replace the c
     ["caller", "Pepper."],
   ]);
   assert.equal(pepper.customerName, undefined);
+  const fresa = await order([
+    ["caller", "Un burrito de pollo."],
+    ["staff", "¿Su nombre?"],
+    ["caller", "Fresa."],
+  ]);
+  assert.equal(fresa.customerName, undefined);
+  const barbacoa = await order([
+    ["caller", "Un burrito de pollo."],
+    ["staff", "¿Su nombre?"],
+    ["caller", "Barbacoa."],
+  ]);
+  assert.equal(barbacoa.customerName, undefined);
   const lone = await order([
     ["caller", "Un taco de pollo."],
     ["staff", "¿Su nombre?"],
-    ["caller", "¿Xyz?"],
+    ["caller", "¿qué dice?"],
   ]);
   assert.equal(lone.customerName, undefined);
 });
@@ -983,4 +995,81 @@ test("a street period is dropped, bottled water is water, and one burrito is not
   const deluxe = await order([["caller", "Un burrito deluxe de pollo."]]);
   assert.match(String(deluxe.cart[0]?.itemId), /burrito/);
   assert.match(opts(deluxe.cart[0]), /DELUXE|Deluxe/);
+});
+
+test("a name said like a question stays, and a phrase that is not a name does not", async () => {
+  const rising = await order([
+    ["caller", "Una quesadilla de queso."],
+    ["staff", "¿Su nombre?"],
+    ["caller", "¿Xiomara?"],
+  ]);
+  assert.equal(rising.customerName, "Xiomara");
+  const risingLong = await order([
+    ["caller", "Una quesadilla de queso."],
+    ["staff", "¿Su nombre?"],
+    ["caller", "Bartholomew?"],
+  ]);
+  assert.equal(risingLong.customerName, "Bartholomew");
+  const afterPardon = await order([
+    ["caller", "Una quesadilla de queso."],
+    ["staff", "¿Su nombre?"],
+    ["caller", "¿Perdón? Ah, Hermínia."],
+  ]);
+  assert.equal(afterPardon.customerName, "Hermínia");
+  const echoed = await order([
+    ["caller", "Una quesadilla de queso."],
+    ["staff", "¿Su nombre?"],
+    ["caller", "Won."],
+    ["staff", "Juan."],
+  ]);
+  assert.equal(echoed.customerName, "Juan");
+  const both = await order([
+    ["staff", "¿Juan Torres?"],
+    ["caller", "Sí."],
+  ]);
+  assert.equal(both.customerName, "Juan Torres");
+  const recognized = await order([
+    ["staff", "Buenas tardes, Agustín."],
+    ["caller", "Quiero tres tacos de pollo."],
+  ]);
+  assert.equal(recognized.customerName, "Agustín");
+  const deniedGreeting = await order([
+    ["staff", "Buenas tardes, Agustín."],
+    ["caller", "No soy Agustín."],
+    ["caller", "La otra orden es para Sandro."],
+  ]);
+  assert.equal(deniedGreeting.customerName, undefined);
+  const titled = await order([
+    ["staff", "Buenas tardes, joven."],
+    ["caller", "Quiero tres tacos de pollo."],
+  ]);
+  assert.equal(titled.customerName, undefined);
+  for (const phrase of ["así es", "ya sabe", "right", "yep", "kinda", "okey dokey", "ahí nomás", "pos ya", "ese mero", "bien tostadito", "doble tortilla", "al ratito llego", "media hora paso", "nah we're good", "the folks upstairs", "my roommates", "our crew", "cliente frecuente"]) {
+    const junk = await order([
+      ["caller", "Una quesadilla de queso."],
+      ["staff", "¿Su nombre?"],
+      ["caller", phrase],
+    ]);
+    assert.equal(junk.customerName, undefined, phrase);
+  }
+  const neighbor = await order([["caller", "Soy el vecino."], ["caller", "Una quesadilla de queso."]]);
+  assert.equal(neighbor.customerName, undefined);
+  const pepper = await order([
+    ["caller", "Una quesadilla de queso."],
+    ["staff", "¿Su nombre?"],
+    ["caller", "Pepper."],
+  ]);
+  assert.equal(pepper.customerName, undefined);
+  const fresa = await order([
+    ["caller", "Una quesadilla de queso."],
+    ["staff", "¿Su nombre?"],
+    ["caller", "Fresa."],
+  ]);
+  assert.equal(fresa.customerName, undefined);
+  const simon = await order([
+    ["caller", "Una quesadilla de queso."],
+    ["staff", "¿Su nombre?"],
+    ["caller", "Simón."],
+  ]);
+  assert.equal(simon.customerName, "Simón");
 });
