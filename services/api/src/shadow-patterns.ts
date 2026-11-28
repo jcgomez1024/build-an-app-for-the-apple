@@ -383,7 +383,7 @@ export function keepSpokenStyle(cart: any[], turns: Turn[], menu: any[]): boolea
 const NAME_PARTICLE = /^(?:de|del|la|las|los|y|e|san|santa|da|do|das|van|von|di)$/i;
 const NAME_SKIP = /^(?:yo|que|es|el|un|una|ah|eh|este|pues|a|it|is|the|nombre)$/i;
 /** Words that are not a person's name: grammar, food, numbers, greetings, and the common verbs. A name is whatever is left. */
-const ORDINARY = new Set(`disculpa disculpe perdon perdone buenos buenas hola mande oye oiga mira hello hi hey please porfa gracias muchisimas muchas bye adios ok okay okey si sip claro no nop yo um uh eh ah este pues bueno entonces ahora ahorita horita manana hoy ayer tarde noche pronto luego despues antes aqui alla aqu alla cuanto cuanta cuantos cuantas donde cuando como cual quien que nuevo nueva orden pedido comida menu nombre tienen tengo tienes tiene tenemos necesitamos necesito necesita necesitan podria podrias podriamos podemos pueden puedo puedes puede vamos voy vas va estoy estas esta estamos estan ser soy eres es somos son quiero quieres quiere queremos quieren quisiera quisieras dame deme ponga ponme llevar recoger comer comemos comen como comes delivery pickup domicilio togo nosotros nos ustedes ellos ellas usted tu te me se le les lo los las con sin por para de del al un una unos unas otro otra otros otras vez tambien porque correcto listo perfecto bien mal muy mas menos todo nada algo esto eso esa ese era eran aquel aquella those this that the and for with can could would should want need have get lets let go yes yeah thank thanks sorry name food order new today tomorrow we us eat ordenar hablar llamar preparar mirar tomar comprar vender buscar esperar dejar pagar mandar enviar usar pasar quedar llegar entrar preguntar trabajar caminar hungry ready here calling calling uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciseis diecisiete dieciocho diecinueve veinte treinta cuarenta cincuenta sesenta setenta ochenta noventa cien media one two three four five six seven eight nine ten eleven twelve fifteen twenty thirty tacos taco quesadilla quesadillas gordita gorditas burrito burritos burro burros torta tortas aceite aceites fajita fajitas platillo platillos menudo comal harina flour bistec pollo pastor carne meat asada steak chicken tortilla tortillas extra mas otras recoger llevar hello please orden nuevo hoy delivery pickup nosotros comer nope yeah well will pick picking gonna just sir maam thank you tardes dias noches senor senora don dona bebe mama papa preparada preparadas andele andale orale orales sale vamonos verdad correcto`.split(/\s+/));
+const ORDINARY = new Set(`disculpa disculpe perdon perdone buenos buenas hola mande oye oiga mira hello hi hey please porfa gracias muchisimas muchas bye adios ok okay okey si sip claro no nop yo um uh eh ah este pues entonces ahora ahorita horita manana hoy ayer tarde noche pronto luego despues antes aqui alla aqu alla cuanto cuanta cuantos cuantas donde cuando como cual quien que nuevo nueva orden pedido comida menu nombre tienen tengo tienes tiene tenemos necesitamos necesito necesita necesitan podria podrias podriamos podemos pueden puedo puedes puede vamos voy vas va estoy estas esta estamos estan ser soy eres es somos son quiero quieres quiere queremos quieren quisiera quisieras dame deme ponga ponme llevar recoger comer comemos comen como comes delivery pickup domicilio togo nosotros nos ustedes ellos ellas usted tu te me se le les lo los las con sin por para de del al un una unos unas otro otra otros otras vez tambien porque correcto listo perfecto bien mal muy mas menos todo nada algo esto eso esa ese era eran aquel aquella those this that the and for with can could would should want need have get lets let go yes yeah thank thanks sorry name food order new today tomorrow we us eat ordenar hablar llamar preparar mirar tomar comprar vender buscar esperar dejar pagar mandar enviar usar pasar quedar llegar entrar preguntar trabajar caminar hungry ready here calling calling uno dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciseis diecisiete dieciocho diecinueve veinte treinta cuarenta cincuenta sesenta setenta ochenta noventa cien media one two three four five six seven eight nine ten eleven twelve fifteen twenty thirty tacos taco quesadilla quesadillas gordita gorditas burrito burritos burro burros torta tortas aceite aceites fajita fajitas platillo platillos menudo comal harina flour bistec pollo carne meat asada steak chicken tortilla tortillas extra mas otras recoger llevar hello please orden nuevo hoy delivery pickup nosotros comer nope yeah well will pick picking gonna just sir maam thank you tardes dias noches senor senora don dona bebe mama papa preparada preparadas andele andale orale orales sale vamonos verdad correcto`.split(/\s+/));
 function plainName(token: string): string {
   return fold(String(token || "")).replace(/[^\p{L}]/gu, "");
 }
@@ -405,10 +405,16 @@ function conjugate(infinitive: string): void {
     for (const end of ["iste", "ieron", "ia", "ias", "ian", "iendo"]) addVerb(stem + end);
   }
   addVerb(stem + (kind === "ar" ? "e" : "i"));
-  for (const end of ["me", "le", "nos", "se", "lo", "la"]) {
+  for (const end of ["me", "le", "nos", "se"]) {
     addVerb(stem + theme + end);
     addVerb(stem + sub + end);
   }
+  if (kind === "ir" || kind === "er") {
+    addVerb(stem + "e");
+    addVerb(stem + "es");
+    addVerb(stem + "en");
+  }
+  addVerb(infinitive + "ia");
   const changed = new Set<string>();
   if (/e[^e]*$/.test(stem)) {
     changed.add(stem.replace(/e([^e]*)$/, "i$1"));
@@ -418,7 +424,7 @@ function conjugate(infinitive: string): void {
   for (const swap of changed) {
     if (swap === stem) continue;
     for (const end of ["o", theme, theme + "s", theme + "n", sub, sub + "s", sub + "n"]) addVerb(swap + end);
-    for (const clitic of ["me", "le", "nos", "se", "lo", "la"]) {
+    for (const clitic of ["me", "le", "nos", "se"]) {
       addVerb(swap + theme + clitic);
       addVerb(swap + sub + clitic);
     }
@@ -432,20 +438,22 @@ function conjugate(infinitive: string): void {
     for (const end of ["o", "a", "as", "an", "amos"]) addVerb(soft + end);
   }
 }
-for (const infinitive of ["deber", "encargar", "esperar", "llevar", "recoger", "comer", "ordenar", "hablar", "llamar", "preparar", "mirar", "tomar", "comprar", "vender", "buscar", "dejar", "pagar", "mandar", "enviar", "usar", "pasar", "quedar", "llegar", "entrar", "preguntar", "trabajar", "caminar", "necesitar", "gustar", "molestar", "pensar", "contar", "volver", "entender", "perder", "parecer", "creer", "vivir", "escribir", "subir", "bajar", "seguir", "pedir", "servir", "dormir", "sentir", "preferir", "salir", "andar", "almorzar", "cenar", "probar", "abrir", "cerrar", "querer", "venir", "cobrar", "agregar", "cambiar", "repetir", "ayudar", "escuchar", "terminar", "confirmar", "cancelar", "avisar", "revisar", "anotar", "explicar", "contestar", "responder", "recordar", "olvidar", "empezar", "comenzar", "acabar", "corregir", "conseguir", "sugerir", "medir", "costar", "faltar", "beber", "quitar", "regresar", "reservar", "entregar", "aceptar", "rechazar", "desayunar", "cocinar", "calentar", "mezclar", "platicar", "comentar", "informar", "checar", "verificar", "indicar", "mostrar", "aprender", "imaginar", "suponer", "dudar", "celebrar", "invitar", "devolver", "prestar", "encontrar", "aguardar", "comprender", "importar", "desear", "encantar", "recomendar", "permitir", "continuar", "tardar", "durar", "parar", "alcanzar", "sobrar", "conocer", "freir", "hervir", "vestir", "convertir", "marcar"]) conjugate(infinitive);
-for (const form of ["soy", "eres", "somos", "son", "era", "eras", "fui", "fue", "sera", "seran", "estoy", "estas", "esta", "estamos", "estan", "estaba", "voy", "vas", "va", "vamos", "van", "iba", "tengo", "tienes", "tiene", "tenemos", "tienen", "tuve", "tenia", "debiste", "debi", "vengo", "vienes", "viene", "venga", "vengan", "vine", "vino", "vimos", "quiso", "quise", "anda", "ande", "digo", "dice", "diga", "digame", "digas", "dime", "dile", "puedo", "puede", "pueda", "podria", "pude", "quiero", "quiere", "quisiera", "queria", "saber", "sabes", "sabe", "saben", "sepa", "supe", "hago", "haces", "hace", "hacemos", "hacen", "haga", "hacer", "hice", "hizo", "pongo", "pone", "ponga", "poner", "puse", "puso", "traigo", "trae", "traiga", "traje", "veo", "ves", "ve", "vi", "doy", "das", "da", "dan", "danos", "salgo", "sale", "salga", "sal", "comi", "comio", "pidio", "pido", "entiendo", "entendi", "abierto", "abierta", "cerrado", "cerrada", "traeme", "pongame", "traigame", "hagame", "tengame", "vengame", "digame", "oigame", "repitame"]) addVerb(form);
+for (const infinitive of ["deber", "encargar", "esperar", "llevar", "recoger", "comer", "ordenar", "hablar", "llamar", "preparar", "mirar", "tomar", "comprar", "vender", "buscar", "dejar", "pagar", "mandar", "enviar", "usar", "pasar", "quedar", "llegar", "entrar", "preguntar", "trabajar", "caminar", "necesitar", "gustar", "molestar", "pensar", "contar", "volver", "entender", "perder", "parecer", "creer", "vivir", "escribir", "subir", "bajar", "seguir", "pedir", "servir", "dormir", "sentir", "preferir", "salir", "andar", "almorzar", "cenar", "probar", "abrir", "cerrar", "querer", "venir", "cobrar", "agregar", "cambiar", "repetir", "ayudar", "escuchar", "terminar", "confirmar", "cancelar", "avisar", "revisar", "anotar", "explicar", "contestar", "responder", "recordar", "olvidar", "empezar", "comenzar", "acabar", "corregir", "conseguir", "sugerir", "medir", "costar", "faltar", "beber", "quitar", "regresar", "reservar", "entregar", "aceptar", "rechazar", "desayunar", "cocinar", "calentar", "mezclar", "platicar", "comentar", "informar", "checar", "verificar", "indicar", "mostrar", "aprender", "imaginar", "suponer", "dudar", "celebrar", "invitar", "devolver", "prestar", "encontrar", "aguardar", "comprender", "importar", "desear", "encantar", "recomendar", "permitir", "continuar", "tardar", "durar", "parar", "alcanzar", "sobrar", "conocer", "freir", "hervir", "vestir", "convertir", "marcar", "estacionar", "manejar", "nadar", "bailar", "cantar", "llorar", "gritar", "estudiar", "lavar", "limpiar", "guardar", "cruzar", "viajar", "correr", "romper", "arreglar", "pintar", "dibujar", "enviar", "recibir", "decidir", "intentar", "lograr", "descansar", "despertar", "crecer", "nacer", "morir", "existir", "ocurrir", "suceder", "bastar", "resultar", "obedecer", "mejorar", "practicar", "compartir", "exigir", "escoger", "tratar", "volar", "jugar", "mover", "cubrir", "leer", "aprobar", "construir", "destruir", "conducir", "caer", "oir", "sonreir", "reir", "elegir", "mentir", "sentar", "pensar", "cerrar", "poder", "tener", "haber", "poner", "hacer", "decir", "traer", "estar"]) conjugate(infinitive);
+for (const form of ["soy", "eres", "somos", "son", "era", "eras", "fui", "fue", "sera", "seran", "estoy", "estas", "esta", "estamos", "estan", "estaba", "voy", "vas", "va", "vamos", "van", "iba", "tengo", "tienes", "tiene", "tenemos", "tienen", "tuve", "tenia", "debiste", "debi", "vengo", "vienes", "viene", "venga", "vengan", "vine", "vino", "vimos", "quiso", "quise", "anda", "ande", "digo", "dice", "diga", "digame", "digas", "dime", "dile", "puedo", "puede", "pueda", "podria", "pude", "quiero", "quiere", "quisiera", "queria", "saber", "sabes", "sabe", "saben", "sepa", "supe", "hago", "haces", "hace", "hacemos", "hacen", "haga", "hacer", "hice", "hizo", "pongo", "pone", "ponga", "poner", "puse", "puso", "traigo", "trae", "traiga", "traje", "veo", "ves", "ve", "vi", "doy", "das", "da", "dan", "danos", "salgo", "sale", "salga", "sal", "comi", "comio", "pidio", "pido", "entiendo", "entendi", "abierto", "abierta", "cerrado", "cerrada", "traeme", "pongame", "traigame", "hagame", "tengame", "vengame", "digame", "oigame", "repitame", "seria", "iria", "haria", "diria", "tendria", "podria", "vendria", "saldría", "sabria", "cabria", "pondria"]) addVerb(form);
 for (const stem of ["pong", "dig", "hag", "traig", "teng", "veng", "salg", "oig"]) {
   for (const end of ["a", "ame", "ale", "anos", "alo", "ala", "ase", "an"]) addVerb(stem + end);
 }
 VERB.delete("tomas");
 /** A verb form that is also a given name. These stay names. */
-const NAME_OK = new Set("tomas sal dan will ed al marco marcela".split(" "));
+const NAME_OK = new Set("tomas sal dan will ed al".split(" "));
 for (const word of NAME_OK) VERB.delete(word);
 const NOT_NAME = new Set(`${[...ORDINARY].join(" ")} give same what which where when who how this that these those take make let say tell come look know see want need here there inside outside very much many some any also just only again still already yet too really maybe sure fine great good bad big small more less other another back next now then well give gave given go went come came put set mean means right left call wait hold adentro afuera arriba abajo dentro fuera enfrente cerca lejos avenue street road drive lane court boulevard way place calle avenida camino numero tel telefono hijole hijoles molestia gusto favor permiso buen dia mucha mucho momento hasta sal letter pero misfiado aja ajá all nunca called calls looking going coming ordering wondering wanna totally cool porfavor hello okay its each every both few either neither siempre todavia jamás jamas yep yup alright anyway fine nice correct large listen takeout casa hambre sed sueno`.split(/\s+/));
 /** English verb class. Inflected forms, not a scan of every -ed or -ing word. */
 const ENGLISH_VERB = new Set<string>();
+const ENGLISH_BASE = new Set<string>();
 function addEnglish(base: string, forms: string[]): void {
-  for (const form of [base, ...forms]) ENGLISH_VERB.add(fold(form).replace(/[^a-z]/g, ""));
+  ENGLISH_BASE.add(fold(base).replace(/[^a-z]/g, ""));
+  for (const form of forms) ENGLISH_VERB.add(fold(form).replace(/[^a-z]/g, ""));
 }
 addEnglish("order", ["orders", "ordered", "ordering"]);
 addEnglish("wait", ["waits", "waited", "waiting"]);
@@ -513,17 +521,36 @@ addEnglish("sit", ["sits", "sat", "sitting"]);
 addEnglish("write", ["writes", "wrote", "written", "writing"]);
 addEnglish("read", ["reads", "reading"]);
 addEnglish("buy", ["buys", "bought", "buying"]);
+for (const base of ["drive", "deliver", "amaze", "park", "turn", "walk", "play", "move", "show", "use", "include", "provide", "consider", "continue", "follow", "happen", "become", "begin", "learn", "study", "clean", "wash", "carry", "pick", "drop", "push", "pull", "fill", "share", "save", "serve", "cover", "offer", "accept", "refuse", "agree", "decide", "explain", "describe", "arrive", "return", "stay", "leave", "enter", "open", "close", "finish", "start", "stop", "wait", "order", "call", "look", "cook", "ask", "try", "help", "check", "talk", "listen", "work", "live", "love", "hate", "hope", "plan", "need", "want", "like", "seem", "believe", "remember", "forget", "understand", "speak", "hear", "feel", "keep", "hold", "find", "mean", "pay", "bring", "eat", "drink", "think", "know", "tell", "say", "make", "take", "give", "come", "go", "get", "have", "do", "be"]) ENGLISH_BASE.add(base);
+addEnglish("drive", ["drives", "drove", "driven", "driving"]);
+addEnglish("deliver", ["delivers", "delivered", "delivering"]);
+addEnglish("amaze", ["amazes", "amazed", "amazing"]);
+addEnglish("park", ["parks", "parked", "parking"]);
+addEnglish("turn", ["turns", "turned", "turning"]);
+addEnglish("walk", ["walks", "walked", "walking"]);
+addEnglish("play", ["plays", "played", "playing"]);
+addEnglish("move", ["moves", "moved", "moving"]);
+addEnglish("show", ["shows", "showed", "shown", "showing"]);
+addEnglish("use", ["uses", "used", "using"]);
+addEnglish("include", ["includes", "included", "including"]);
+addEnglish("provide", ["provides", "provided", "providing"]);
+addEnglish("consider", ["considers", "considered", "considering"]);
+addEnglish("continue", ["continues", "continued", "continuing"]);
+addEnglish("follow", ["follows", "followed", "following"]);
+addEnglish("happen", ["happens", "happened", "happening"]);
+addEnglish("become", ["becomes", "became", "becoming"]);
+addEnglish("begin", ["begins", "began", "begun", "beginning"]);
 for (const word of NAME_OK) ENGLISH_VERB.delete(word);
 /** Adjectives and the adverbs formed from them, plus closed adverb and pronoun classes. */
-const ADJECTIVE = new Set(`spicy fresh medium mild hot cold large small good bad open done ready correct fine nice great sure same extra regular crispy fried salty sweet sour busy hungry full empty late early quick slow hard soft right wrong whole half double single plain special free total exact real warm dry wet raw cooked baked boiled grilled available delicious crunchy perfect terrible horrible different similar possible certain clear obvious basic normal final usual current simple honest probable absolute actual definite complete entire partial huge tiny thick thin heavy dark bright loud quiet cheap easy difficult true false best worst better worse big little high low fast next last first second third thirsty tired sorry angry sad glad okay cool frozen canned bottled steamed juicy bitter rare closed`.split(/\s+/));
-const ADVERB = new Set(`never always already still just often seldom ever once twice instead anyway alright absolutely actually honestly probably definitely exactly simply usually currently totally finally normally really quickly slowly clearly certainly possibly suddenly recently especially particularly basically seriously frankly literally obviously apparently unfortunately hopefully kindly whenever wherever however somehow somewhere anywhere everywhere sometime anytime anymore meanwhile otherwise therefore thus hence away ahead apart aside aloud alike alone along around across behind below beneath beside between beyond inside outside upstairs downstairs nearby yesterday tonight sometimes rarely hardly barely nearly almost quite rather fairly pretty enough indeed perhaps surely truly deeply highly widely mostly largely greatly slightly merely directly immediately eventually originally personally completely entirely fully partly together`.split(/\s+/));
+const ADJECTIVE = new Set(`spicy fresh medium mild hot cold large small good bad open done ready correct fine nice great sure same extra regular crispy fried salty sweet sour busy hungry full empty late early quick slow hard soft right wrong whole half double single plain special free total exact real warm dry wet raw cooked baked boiled grilled available delicious crunchy perfect terrible horrible different similar possible certain clear obvious basic normal final usual current simple honest probable absolute actual definite complete entire partial huge tiny thick thin heavy dark bright loud quiet cheap easy difficult true false best worst better worse big little high low fast next last first second third thirsty tired sorry angry sad glad okay cool frozen canned bottled steamed juicy bitter rare closed barato sabroso rapido amargo salado picante caliente lento caro dificil facil delicioso jugoso crocante crudo quemado sucio limpio ocupado necesario imposible diferente igual bastante demasiado temprano feo lindo pesado ligero estrecho ancho profundo alto bajo largo corto nuevo viejo joven mejor peor mayor menor seguro inseguro contento enojado cansado libre suave duro agrio fresco asado frito hervido empanizado capeado maravilloso pesimo excelente amazing awful disgusting expensive wonderful broken`.split(/\s+/));
+const ADVERB = new Set(`never always already still just often seldom once twice instead anyway alright absolutely actually honestly probably definitely exactly simply usually currently totally finally normally really quickly slowly clearly certainly possibly suddenly recently especially particularly basically seriously frankly literally obviously apparently unfortunately hopefully kindly whenever wherever however somehow somewhere anywhere everywhere sometime anytime anymore meanwhile otherwise therefore thus hence away ahead apart aside aloud alike alone along around across behind below beneath beside between beyond inside outside upstairs downstairs nearby yesterday tonight sometimes rarely hardly barely nearly almost quite rather fairly pretty enough indeed perhaps surely truly deeply highly widely mostly largely greatly slightly merely directly immediately eventually originally personally completely entirely fully partly together`.split(/\s+/));
 const PRONOUN = new Set("anything something nothing everything anyone someone nobody everybody anybody whatever whoever whichever none you your yours ya our they them their him she her its my mine".split(" "));
 for (const word of ADJECTIVE) {
   if (word.length >= 4 && !word.endsWith("y")) ADVERB.add(word.endsWith("le") ? `${word.slice(0, -1)}y` : `${word}ly`);
 }
 /** Payment tenders and drinks the frozen menu does not spell. Aceite is the spoken word for the fried quesadilla. */
-const PAYMENT = new Set("efectivo tarjeta debito credito cash card visa mastercard amex paypal zelle venmo cambio propina pago transferencia transfer".split(" "));
-const BEVERAGE = new Set("cerveza chela soda coke coca sprite fanta jugo cafe leche vino tequila michelada refresco beer coffee juice milk tea limonada lemonade aceite aceites".split(" "));
+const ROLE = new Set("nino nina ninos ninas senora senor jefe jefa esposa esposo hijo hija hijos hijas cliente clientes senorita muchacho muchacha amigo amiga compadre comadre patron patrona dueno duena mesero mesera repartidor chofer conductor vecino vecina primo prima tio tia abuelo abuela nene nena empleado empleada persona personas gente hombre hombres mujer mujeres chico chica bebe esposos".split(" "));
+const FOOD = new Set(`pizza hamburguesa hamburguesas hamburger burgers burger sushi ramen fries fry salad ensalada salads tamal tamales elote elotes lasagna lasana spaghetti pasta sandwich sandwiches hotdog hotdogs wings wing nachos empanada empanadas pupusa pupusas arepa arepas sopa sopas caldo caldos noodle noodles cereal pan bread rice beans cheese salsa chips cookie cookies cake pastel pie helado ice cream donut donuts bagel bagel croissant waffle waffles pancake pancakes bacon sausage jam jelly butter syrup ketchup mustard mayonnaise mayo vinegar oil aceite aceites arroz queso quesos frijol frijoles tortilla tortillas taco tacos horchata carnitas cerveza cervezas soda sodas jugo jugos refresco refrescos cafe cafes te tes milk leche vino vinos tequila cerveza agua aguas pepsi coke coca sprite fanta limonada lemonade coffee juice beer wine soup stew salad guacamole cebolla chile chiles crema combo deluxe menudo mole enchilada enchiladas gordita sope sopes huarache huaraches tostada tostadas pozole birria barbacoa carnitas chorizo tripa tripas lengua cabeza bistec asada pollo carne steak chicken fish pescado camaron camarones shrimp tuna atun salmon salmon lomo ribeye sirloin filete nugget nuggets taco bowl burrito bowl`.split(/\s+/));
 let menuFood: Set<string> | null = null;
 function menuFoodWords(): Set<string> {
   if (menuFood) return menuFood;
@@ -551,10 +578,26 @@ function menuFoodWords(): Set<string> {
   menuFood = words;
   return words;
 }
+function inflectedOrdinary(word: string): boolean {
+  if (word.length >= 9 && word.endsWith("mente") && word.slice(0, -5).length >= 4) return true;
+  if (word.endsWith("ly") && word.length >= 6) {
+    const stem = word.slice(0, -2);
+    if (ADJECTIVE.has(stem) || ADJECTIVE.has(stem.replace(/i$/, "y"))) return true;
+  }
+  if (word.endsWith("ing") && word.length >= 6) {
+    const stem = word.slice(0, -3);
+    if (ENGLISH_BASE.has(stem) || ENGLISH_BASE.has(`${stem}e`) || (stem.length >= 4 && /(.)\1$/.test(stem) && ENGLISH_BASE.has(stem.slice(0, -1)))) return true;
+  }
+  if (word.endsWith("ed") && word.length >= 5) {
+    const stem = word.slice(0, -2);
+    if (ENGLISH_BASE.has(stem) || ENGLISH_BASE.has(`${stem}e`) || ENGLISH_BASE.has(stem.replace(/i$/, "y"))) return true;
+  }
+  return false;
+}
 function grammatical(word: string): boolean {
   if (!word) return true;
   if (NAME_OK.has(word)) return false;
-  if (NOT_NAME.has(word) || VERB.has(word) || ORDINARY.has(word) || ENGLISH_VERB.has(word) || ADJECTIVE.has(word) || ADVERB.has(word) || PRONOUN.has(word) || PAYMENT.has(word) || BEVERAGE.has(word) || menuFoodWords().has(word)) return true;
+  if (NOT_NAME.has(word) || VERB.has(word) || ORDINARY.has(word) || ENGLISH_VERB.has(word) || ADJECTIVE.has(word) || ADVERB.has(word) || PRONOUN.has(word) || FOOD.has(word) || ROLE.has(word) || inflectedOrdinary(word)) return true;
   if (/^(?:gon|got|wan|lem)(?:na|ta|me)$/.test(word)) return true;
   return false;
 }
@@ -571,7 +614,7 @@ function courtesyPhrase(text: string): boolean {
 /** A name token is a word that is not grammar, food, a number, a verb, or a courtesy word. It does not have to be on a list. */
 function nameToken(token: string): boolean {
   if (/^(?:i|you|we|they|he|she|it|that|what|who|let)'(?:ll|d|m|re|ve|s)$/i.test(token)) return false;
-  if (/n['’]?t$/i.test(token)) return false;
+  if (/n['’]t$/i.test(token)) return false;
   const word = plainName(token);
   if (NAME_OK.has(word)) return word.length >= 2 && /[aeiouy]/i.test(word);
   if (word.length < 3 || !/[aeiouy]/i.test(word)) return false;
@@ -668,6 +711,20 @@ function leftover(raw: string, span: string): boolean {
   }
   return index < parts.length;
 }
+const DETERMINER = /^(?:el|la|los|las|un|una|unos|unas|the|a|an)\b/i;
+function destinationNames(sentence: string): string | null {
+  const parts = sentence.split(/\s+y\s+(?=(?:para|for)\b)/iu);
+  const names: string[] = [];
+  for (const part of parts) {
+    const dest = part.match(/\b(?:para|for)\s+(.+)$/iu);
+    if (!dest) continue;
+    const rest = dest[1].replace(/^\s+/, "");
+    if (DETERMINER.test(rest)) continue;
+    const span = namePhrase(rest, true);
+    if (span) names.push(span);
+  }
+  return names.length ? names.join(" y ") : null;
+}
 function nameFromSentence(sentence: string, asked: boolean, later: boolean): { name: string; greeted: boolean } | null {
   if (courtesyPhrase(sentence)) return null;
   const heard = (name: string | null, greeted = false) => name ? { name, greeted } : null;
@@ -679,11 +736,8 @@ function nameFromSentence(sentence: string, asked: boolean, later: boolean): { n
   if (put) return heard(namePhrase(put[1], false));
   const hello = sentence.match(/^(?:hi|hey|hello|hola|mande|buenas)\s*,?\s+(.+)$/iu);
   if (hello && !/\b(?:this is|it'?s|me llamo|soy)\b/i.test(hello[1])) return heard(namePhrase(hello[1], false), true);
-  const dest = sentence.match(/\b(?:para|for)\s+(.+)$/iu);
-  if (dest) {
-    const span = namePhrase(dest[1], true);
-    if (span) return heard(span);
-  }
+  const people = destinationNames(sentence);
+  if (people) return heard(people);
   const questioning = /^[¿¡]/.test(sentence) || /\?\s*$/.test(sentence);
   if (asked || (later && questioning) || /,\s*y\s+es\b/i.test(sentence)) return heard(namePhrase(sentence));
   return null;
@@ -734,7 +788,7 @@ function spokeFoodOrder(turns: Turn[]): boolean {
   const food = /\b(?:tacos?|quesadillas?|gorditas?|burritos?|tortas?|quesitortas?|sopes?|fajitas?|platillos?|menudos?|moles?|enchiladas?|horchatas?|coctel|c[oó]ctel|camar[oó]n(?:es)?|ceviche|birrias?|nachos?|huaraches?|tamales?|tostadas?|pozoles?|rellenos?|costillas?|bistec|asada|pastor|chorizo|tripas?|buche|pollo|cabeza|lengua|carnitas|barbacoa)\b/iu;
   const order = /\b(?:me\s+pone|ponme|ponga|quiero|quer[ií]a|dame|deme|ordenar|pedido|encarg|apartar|can i get|i'?ll (?:get|take)|get (?:a|an|the|one|two|three|four)|me puede|poner|una orden)\b/iu;
   const availability = (text: string) => /[?¿]/.test(text) && /\b(?:tienen|tiene|tienes|hay|venden|do you have)\b/iu.test(text) && !order.test(text);
-  const dish = (text: string) => food.test(text) || fold(text).split(/[^a-z]+/).some((word) => word.length >= 3 && (BEVERAGE.has(word) || menuFoodWords().has(word)));
+  const dish = (text: string) => food.test(text) || fold(text).split(/[^a-z]+/).some((word) => word.length >= 3 && (FOOD.has(word) || menuFoodWords().has(word)));
   const intro = /\b(?:this is|it'?s|me llamo|my name is|i am|soy)\b/iu;
   if (texts.some((text) => intro.test(text) && dish(text))) return true;
   const ordered = texts.filter((text) => food.test(text) && !availability(text));
@@ -751,7 +805,8 @@ export function shadowCustomerName(live: { name?: string; group?: string[] } | n
   const shouted = !!liveClean && (turns || []).some((turn) => turn.speaker === "staff" && new RegExp(`\\boye\\b[,.\\s]+${liveClean.split(/\s+/)[0]}\\b`, "i").test(turn.text || "") && /\b(?:pedido|orden|listo|ya\s+est[aá])/i.test(turn.text || ""))
     && !callerTurns(turns).some((turn) => new RegExp(`\\b${liveClean.split(/\s+/)[0]}\\b`, "i").test(turn.text || ""));
   const greetedAside = !!liveClean && onlyGreeted(turns, liveClean) && !!spoken && plainName(spoken) !== plainName(liveClean);
-  if (liveClean && !shouted && !onlyAsGreeting(turns, liveClean) && !greetedAside) return liveClean;
+  const spokenGroup = !!spoken && /\sy\s/i.test(spoken) && (!liveClean || fold(spoken).startsWith(fold(liveClean)));
+  if (liveClean && !shouted && !onlyAsGreeting(turns, liveClean) && !greetedAside && !spokenGroup) return liveClean;
   if (spoken && !(live?.group && live.group.length >= 2)) return spoken;
   return null;
 }

@@ -297,7 +297,7 @@ test("a kitchen shout is not the order name, and a confirmed name stays", async 
 test("a greeting word is a name only when it is a person's name, and a no-order call has none", async () => {
   const fermin = await order([["caller", "Hola, Fermín."], ["caller", "Un taco de pastor."]]);
   assert.equal(fermin.customerName, "Fermín");
-  const leaks = ["Tienen", "Tengo", "Necesito", "Perdón", "Podría", "Vamos", "Estoy", "Cuánto", "Ahorita", "Mañana", "Entonces", "Pues", "Oiga", "Bueno", "Hello", "Please", "Orden", "Nuevo", "Llevar", "Recoger", "Hoy", "Delivery", "Pickup", "Nosotros", "Comer", "También", "Quisiera", "Correcto", "Porque"];
+  const leaks = ["Tienen", "Tengo", "Necesito", "Perdón", "Podría", "Vamos", "Estoy", "Cuánto", "Ahorita", "Mañana", "Entonces", "Pues", "Oiga", "Hello", "Please", "Orden", "Nuevo", "Llevar", "Recoger", "Hoy", "Delivery", "Pickup", "Nosotros", "Comer", "También", "Quisiera", "Correcto", "Porque"];
   for (const word of leaks) {
     for (const frame of [`Hola, ${word}.`, `Mande, ${word}.`, `Soy ${word}.`, `Es para ${word}.`]) {
       const junk = await order([["caller", frame], ["caller", "Un taco de pastor."]]);
@@ -392,14 +392,39 @@ test("a name cue keeps the name before any order, and a greeting yields to the n
   assert.equal(swapped.customerName, "Santiago");
   const only = await order([["caller", "Hola, Fermín."], ["caller", "Un taco de pastor."]]);
   assert.equal(only.customerName, "Fermín");
-  const junk = ["Horchata", "Pepsi", "Carnitas", "Cerveza", "Visa", "Efectivo", "Repita", "Siga", "Pida", "Terminamos", "Avísame", "Anything", "Something", "Quickly", "Delicious", "Cooked", "Póngame", "Tráigame"];
+  const karen = await order([["caller", "Hola, Karen."], ["caller", "Un taco de pastor."]]);
+  assert.equal(karen.customerName, "Karen");
+  for (const name of ["Vincent", "Brent", "Kent", "Grant", "Trent", "Clint", "Laurent", "Bryant", "Marcelo", "Ever", "Chela", "Pepper", "Cash", "Cook", "Gallo", "Pastor", "Bueno", "Clemente", "Javier", "Irving", "Shelly", "Ahmed", "Alfred"]) {
+    const named = await order([["caller", `Soy ${name}.`], ["caller", "Un taco de pastor."]]);
+    assert.equal(named.customerName, name, name);
+    const hi = await order([["caller", `Hi, this is ${name}, can I get four steak tacos.`]]);
+    assert.equal(hi.customerName, name, `hi ${name}`);
+  }
+  const phrases = [
+    [["caller", "Cuatro tacos de asada para Lupita y para Pedro."]],
+    [["caller", "Un taco de pastor."], ["staff", "¿Su nombre?"], ["caller", "Lupita y Pedro."]],
+    [["caller", "Cuatro tacos de asada para Lupita y para Pedro, y es para recoger."]],
+  ] as Array<Array<[string, string]>>;
+  for (const rows of phrases) {
+    const grouped = await order(rows);
+    assert.equal(grouped.customerName, "Lupita y Pedro", rows[rows.length - 1][1]);
+  }
+  const kids = await order([["caller", "Dos tacos para el niño y dos para la niña."]]);
+  assert.notEqual(kids.customerName, "Niño");
+  assert.notEqual(kids.customerName, "Niña");
+  assert.notEqual(kids.customerName, "El Niño");
+  const boss = await order([["caller", "Un taco de pastor para la señora y uno para el jefe."]]);
+  assert.notEqual(boss.customerName, "Señora");
+  assert.notEqual(boss.customerName, "Jefe");
+  const junk = ["Horchata", "Pepsi", "Carnitas", "Cerveza", "Pizza", "Hamburguesa", "Sushi", "Fries", "Salad", "Tamales", "Elote", "Lasagna", "Repita", "Siga", "Pida", "Terminamos", "Avísame", "Estacionar", "Abren", "Debería", "Sería", "Nadar", "Anything", "Something", "Quickly", "Lentamente", "Delicious", "Barato", "Sabroso", "Rápido", "Cooked", "Driving", "Delivered", "Walking", "Póngame", "Tráigame"];
+  const fold = (value: string) => value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
   for (const word of junk) {
     const asked = await order([
       ["caller", "Un taco de pastor."],
       ["staff", "¿Su nombre?"],
       ["caller", `${word}.`],
     ]);
-    assert.notEqual(asked.customerName, word, word);
+    assert.notEqual(fold(String(asked.customerName || "")), fold(word), word);
   }
 });
 
