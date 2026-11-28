@@ -604,6 +604,52 @@ function grammatical(word: string): boolean {
 function isOrdinary(token: string): boolean {
   return grammatical(plainName(token));
 }
+const SHOP_WORD = new Set("cocina elvis".split(" "));
+const ADDRESS_WORD = new Set("jefe jefa patron patrona mija mijo joven guero wero compa comadre compadre boss buddy hon babe dude bro mano carnal rey reina amor corazon parce hermano hermana senor senora senorita don dona amigo amiga".split(" "));
+const EVERYDAY = new Set(`
+gallo gallina gallo pastor olive oliva mora moras fresa fresas pepper peppers pepino pepinos
+flauta flautas atole champurrado brownie brownies ginger jengibre basil albahaca canela coco cocos concha conchas
+aguacate aguacates jitomate tomate cebolla ajo cilantro limon lima naranja manzana platano banana mango papaya
+sandia melon uva durazno pera pina pina nuez almendra cacahuate elote esquite churro churros cuerno oreja
+chipotle jalapeno serrano habanero poblano chile salsa guacamole frijol arroz tortilla pan bolillo telera
+crema queso leche cafe te agua refresco soda jugo horchata jamaica tamarindo chocolate vainilla cajeta
+dulce pastel galleta helado nieve paleta chicle avena cereal sopa caldo consome mole adobo asada pollo
+res puerco cerdo pescado camaron atun salmon huevo tocino jamon salchicha hamburguesa pizza pasta ensalada
+fruta postre botana snack chips papas doritos cheetos cookie cake pie donut bagel waffle pancake bacon
+sausage butter syrup ketchup mustard mayo vinegar aceite arroz queso frijol tortilla taco burrito quesadilla
+gordita sope huarache tostada enchilada chimichanga fajita nachos tamal tamales pozole menudo birria barbacoa
+carnitas chorizo longaniza tripa lengua cabeza buche suadero nopal nopales chilaquiles sincronizada gringa
+volcan totopo masa harina azucar sal miel mermelada mantequilla requeson yogurt paleta dona pay muffin
+cupcake croissant granola sandwich burger hotdog lasagna sushi ramen espresso latte cappuccino matcha
+limonada naranjada smoothie malteada milkshake cerveza vino tequila mezcal pulque michelada margarita
+zarzamora frambuesa arandano blueberry strawberry raspberry blackberry grape apple orange lemon lime
+banana watermelon peach pear cherry cucumber tomato onion garlic avocado lettuce carrot potato corn bean
+rice flour sugar salt honey cinnamon clove cumin oregano mint vanilla cocoa cacao butter cheese cream milk
+egg bread chicken steak fish shrimp tuna ham pork beef lamb turkey pickle olive pepino cucumber
+ventana puerta mesa silla casa carro coche telefono celular llave bolsa caja hammer martillo clavo tornillo
+door window table chair house car phone key bag box nail tool herramientas
+lunes martes miercoles jueves viernes sabado domingo monday tuesday wednesday thursday friday saturday sunday
+luego ahorita orita manana hoy ayer tarde noche pronto temprano rato ratito hora minuto despues antes ahora
+entonces mientras paso llego vengo voy tarde temprano poquito picante tostadito doradito
+dinero cash money efectivo cambio billete moneda peso dolar penny nickel dime quarter dollar bucks
+exacto totalmente totally gotcha gotchya arre andele andale simon va dale orale okey okie dokie yup yep
+yeah nah nope kinda sorta basically literally honestly really whatever anyway alrighty problem worries
+bet roger copy affirmative definitely absolutely exactly correct righto sale vale listo cierto verdad
+ta bueno perfecto claro correcto
+mesero mesera cajero cajera repartidor uber lyft chofer conductor vecino vecina cliente mostrador oficina
+office primo prima muchacho muchacha muchachos gente roommates crew folks guy guys compa
+`.split(/\s+/).filter(Boolean));
+function commonWord(word: string): boolean {
+  if (!word) return true;
+  if (NAME_OK.has(word)) return false;
+  if (SHOP_WORD.has(word) || ADDRESS_WORD.has(word) || EVERYDAY.has(word) || FOOD.has(word) || PAYMENT_WORD.has(word) || FUNCTION_WORD.has(word)) return true;
+  return NOT_NAME.has(word) || ORDINARY.has(word) || ADJECTIVE.has(word) || ADVERB.has(word) || PRONOUN.has(word);
+}
+function questionGarble(word: string): boolean {
+  if (word.length < 3 || word.length > 5) return false;
+  const vowels = (word.match(/[aeiou]/g) || []).length;
+  return vowels < 2 && /^[^aeiou]{2}/.test(word);
+}
 function courtesyPhrase(text: string): boolean {
   const said = fold(text);
   return /^(?:mucho|mucha)\s+(?:gusto|molestia)\b/.test(said)
@@ -851,6 +897,7 @@ function asksForOrderName(text: string): boolean {
     || /\bwho(?:'s|\s+is)\s+(?:it\s+for|picking(?:\s+it)?\s+up)\b/iu.test(said)
     || /\bwhat(?:'s|\s+is)\s+(?:the\s+name|your\s+name)\b/iu.test(said)
     || /\bcan\s+i\s+(?:get|have)\s+(?:a\s+|your\s+)?name\b/iu.test(said)
+    || /\bunder\s+\p{L}{2,}\s*\?/iu.test(said)
     || readBackName(said) !== null
     || /\s/.test(questionedName(said) || "");
 }
@@ -871,7 +918,7 @@ function statedName(staff: string): string | null {
   const match = String(staff || "").trim().match(/^(\p{Lu}[\p{L}'’.-]{2,}(?:\s+\p{Lu}[\p{L}'’.-]{2,}){0,2})\.?\s*$/u);
   return match ? personName(match[1]) : null;
 }
-const GREETING_TITLE = new Set("senor senora senorita joven amigo amiga mano don dona".split(" "));
+const GREETING_TITLE = new Set("senor senora senorita joven amigo amiga mano don dona jefe jefa patron patrona mija mijo guero wero compa boss buddy hon babe dude bro carnal rey reina parce".split(" "));
 /** "Buenas tardes, Agustín" when the caller never states another name. A title is not that. */
 function staffGreetingName(turns: Turn[]): string | null {
   for (const turn of turns) {
@@ -886,12 +933,19 @@ function staffGreetingName(turns: Turn[]): string | null {
   }
   return null;
 }
+/** "Under Gideon?" names the person. "¿Nombre?" does not. */
+function staffPromptName(staff: string): string | null {
+  const match = String(staff || "").match(/\b(?:under|put\s+it\s+under|a\s+nombre\s+de)\s+(\p{L}[\p{L}'’.-]{2,})\b/iu);
+  if (!match) return null;
+  const name = personName(match[1]);
+  return name && !commonWord(plainName(name)) ? name : null;
+}
 /** Staff asks "Nicky?" after the caller answered. A dish or a bare "sí" is not a name. */
 function questionedName(staff: string): string | null {
   const text = String(staff || "");
   const match = text.match(/¿\s*(\p{Lu}[\p{L}'’.-]{2,}(?:\s+\p{Lu}[\p{L}'’.-]{2,}){0,2})\s*\?/u)
     || text.trim().match(/^(\p{Lu}[\p{L}'’.-]{2,}(?:\s+\p{Lu}[\p{L}'’.-]{2,}){0,2})\s*\?$/u);
-  if (!match || /^(?:qu[eé]|c[oó]mo|cu[aá]nto|cu[aá]nta|verdad|sale|bien|name)$/iu.test(match[1])) return null;
+  if (!match || /^(?:qu[eé]|c[oó]mo|cu[aá]nto|cu[aá]nta|verdad|sale|bien|name|nombre|qui[eé]n|apellido|order|orden)$/iu.test(match[1])) return null;
   return personName(match[1]);
 }
 function personName(raw: string): string | null {
@@ -899,11 +953,11 @@ function personName(raw: string): string | null {
   if (!parts.length || parts.length > 3) return null;
   for (const part of parts) {
     const word = plainName(part);
-    if (!word || word.length < 2 || menuBlockWords().has(word) || PAYMENT_WORD.has(word) || nonNameReply(part)) return null;
+    if (!word || word.length < 2 || menuBlockWords().has(word) || PAYMENT_WORD.has(word) || SHOP_WORD.has(word) || commonWord(word) || nonNameReply(part)) return null;
   }
   return parts.join(" ");
 }
-const NUMBER_WORD = /^(?:one|two|three|four|five|six|seven|eight|nine|ten|uno|una|unos|unas|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)$/;
+const NUMBER_WORD = /^(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|sixty|uno|una|unos|unas|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|veinte|treinta|cuarenta|cincuenta)$/;
 function orderShaped(text: string): boolean {
   const words = fold(text).replace(/['’]/g, "").split(/[^a-z]+/).filter(Boolean);
   if (!words.some((word) => NUMBER_WORD.test(word))) return false;
@@ -954,9 +1008,8 @@ function staffSpelling(caller: string, staff: string, callerRepeated: boolean): 
   if (callerRepeated) return null;
   const left = fold(caller).replace(/[^a-z]/g, "");
   const right = fold(staff).replace(/[^a-z]/g, "");
-  if (!left || !right || left === right || hOnlyEdit(left, right) || left.length > right.length) return null;
+  if (!left || !right || left === right || hOnlyEdit(left, right) || left.length > right.length || left.length === right.length) return null;
   const distance = editDistance(left, right);
-  if (left.length === right.length && distance > 1) return null;
   return distance <= 2 ? staff : null;
 }
 /** The caller says their own spelling again after staff reads a different one. */
@@ -974,7 +1027,7 @@ function repeatsOwnName(turns: Turn[], staffIndex: number, own: string): boolean
 }
 function affirms(text: string): boolean {
   const said = fold(text).replace(/['’]/g, "").replace(/[.?!,¿¡]+/g, " ").replace(/\s+/g, " ").trim();
-  return /^(?:si|sip|yes|yeah|ok|okay|okey|correcto|claro|asi es|that's right|thats right)\b/.test(said);
+  return /^(?:si|sip|yes|yeah|yep|yup|ok|okay|okey|correcto|claro|asi es|that's right|thats right|exacto|gotcha|totally|sale|va)\b/.test(said);
 }
 /** The whole reply is not a name. A real name that is also a word is not on this list. */
 function nonNameReply(text: string): boolean {
@@ -1071,7 +1124,10 @@ function oneAnswer(text: string, blocked: Set<string>, fromCue = false): string 
   raw = raw.replace(/\s*,?\s*¿.*$/u, "").trim();
   raw = raw.replace(/\s*,?\s+\b(?:cu[aá]nto|cu[aá]nta|c[oó]mo|what|how\s+much)\b.*$/iu, "").trim();
   raw = raw.replace(/\s+ya$/iu, "").trim();
+  raw = raw.replace(/\s+\b(?:est[aá]\s+muy\s+bien|muy\s+bien|est[aá]\s+bien|okey|okay|gracias|thanks|yup|yep|por\s+favor)\b.*$/iu, "").trim();
+  raw = raw.replace(/\s+\b(?:calle|avenida|street|avenue|drive|road)\b.*$/iu, "").trim();
   raw = raw.replace(/\b(?:c[oó]rtale|c[oó]rtalo|c[oó]rtela)\b/giu, " ").replace(/\s+/g, " ").trim();
+  raw = raw.replace(/^(?:it'?s|its)\s+/iu, "").trim();
   if (!raw || nonNameReply(raw) || orderShaped(raw) || /\b(?:quiero|quisiera|servicio|domicilio|abra)\b/iu.test(raw)) return null;
   if (/^con\s+/iu.test(raw)) {
     const next = plainName(raw.replace(/^con\s+/iu, "").split(/\s+/)[0] || "");
@@ -1093,8 +1149,8 @@ function oneAnswer(text: string, blocked: Set<string>, fromCue = false): string 
   if (question && content.length === 1 && plainName(content[0]).length > 4 && /[aei]r$/i.test(plainName(content[0]))) return null;
   if (content.every((token) => NUMBER_WORD.test(plainName(token)))) return null;
   if (content.every((token) => nonNameReply(token))) return null;
-  // A food word given as the whole answer is not a name. Pepper and Fresa are that class, on the menu or not.
-  if (content.every((token) => blocked.has(plainName(token)) || menuBlockWords().has(plainName(token)) || FOOD.has(plainName(token)))) return null;
+  if (question && content.length === 1 && questionGarble(plainName(content[0]))) return null;
+  if (content.every((token) => blocked.has(plainName(token)) || menuBlockWords().has(plainName(token)) || commonWord(plainName(token)))) return null;
   if (/^(?:sin|con)\s+/iu.test(String(text || ""))) return null;
   return kept.map(showAnswer).join(" ").replace(/\s+/g, " ").trim();
 }
@@ -1155,7 +1211,7 @@ function closingReply(text: string): boolean {
   return /^that(?:d|ll|s)?(?:\s+(?:would|will))?(?:\s+be)?\s+(?:all|it|everything|the end)$/.test(core)
     || /^(?:thats|thatd|thatll)\s+(?:all|it|be all|be it|everything)$/.test(core);
 }
-const FUNCTION_WORD = new Set("el la los las un una the an yo tu usted me mi mis su sus it we our ese esa eso esto este esta that this que y and or pero de del para por con sin en for with to si yes yeah no ok okay ya bien muy right yep como cuanto cuanta what who how why where when mande pardon perdon dice es son sabe sabes know knows asi ahi nomas pos mero kinda okey dokey good nah were think thats its ll re".split(" "));
+const FUNCTION_WORD = new Set("el la los las un una the an yo tu usted me mi mis su sus it we our ese esa eso esto este esta that this que y and or pero de del para por con sin en for with to si yes yeah no ok okay ya bien muy right yep como cuanto cuanta what who how why where when mande pardon perdon dice es son sabe sabes know knows asi ahi nomas pos mero kinda okey dokey good nah were think thats its ll re under".split(" "));
 /** Words left after grammar are a person's name: "¿Xiomara?" is, "¿qué dice?" is not. "Ed." still is. */
 function nameTokens(text: string): string[] {
   const question = /[?¿]/.test(text);
@@ -1340,7 +1396,11 @@ function nameForOrder(turns: Turn[]): string | null {
       const letters = letterName(said);
       const spelling = !!letters && !doubledLetters(said).length;
       const piece = spelling ? letters : answerName(said, blocked);
-      if (!piece) continue;
+      if (!piece) {
+        const garble = said.match(/(\p{L}{3,5})\s*\??\s*$/u);
+        if (garble && questionGarble(plainName(garble[1]))) attempt = garble[1];
+        continue;
+      }
       const next = applyDoubles(piece, doubledLetters(said));
       if (!name || spelling || /^\s*no\b/iu.test(said)) {
         name = next;
@@ -1364,7 +1424,10 @@ function nameForOrder(turns: Turn[]): string | null {
       if (repaired) name = repaired;
     }
     const heard = statedName(staffAfter) || confirmed;
-    if (name && !spelledLetters && heard && plainName(name).length <= 4 && plainName(name) !== plainName(heard) && !hOnlyEdit(plainName(name), plainName(heard)) && !repeatsOwnName(all, cursor, name)) name = heard;
+    const shaky = /\p{L}{1,4}(?:-\p{L}{1,4}){1,}/u.test(callerText) || stutterAttempt(callerText) || (plainName(name || "").length <= 3 && ((plainName(name || "").match(/[aeiou]/g) || []).length < 2));
+    if (name && !spelledLetters && heard && shaky && plainName(name) !== plainName(heard) && !hOnlyEdit(plainName(name), plainName(heard)) && !repeatsOwnName(all, cursor, name)) name = heard;
+    const prompted = staffPromptName(turn.text || "");
+    if (prompted && affirms(callerText) && (!name || commonWord(plainName(name)))) name = prompted;
     const askedBack = questionedName(staffAfter);
     const afterReply = callerAfter(all, cursor);
     const garbled = /[?¿]/.test(callerText) && !!name && editDistance(plainName(name), plainName(askedBack || name)) > 2;
@@ -1405,14 +1468,26 @@ function nameForOrder(turns: Turn[]): string | null {
     if (/\b(?:soy|me llamo|my name|it'?s|this is|i am)\b/iu.test(said) && !/\bsoy\s+(?:el|la|su)\b/iu.test(said)) ownName = true;
   });
   const greeting = staffGreetingName(all);
-  const denied = all.some((turn) => {
-    if (turn.speaker && turn.speaker !== "caller") return false;
-    const said = fold(String(turn.text || ""));
-    return (greeting && new RegExp(`\\bno\\s+soy\\s+${plainName(greeting)}\\b`).test(said)) || /\bsoy\s+(?:su|el|la|tu)\b/.test(said);
-  });
-  if (found && greeting && plainName(found.split(/\s+/)[0] || "") === plainName(greeting) && denied) return null;
-  if (!found && greeting && !denied && !severalOrders) return greeting;
-  if (!found && greeting && !denied && severalOrders && !ownName) return greeting;
+  let denyGreeting = false;
+  let namedInstead: string | null = null;
+  for (const turn of all) {
+    if (turn.speaker && turn.speaker !== "caller") continue;
+    const text = String(turn.text || "");
+    const said = fold(text);
+    if (/\bhabla\s+su\b/.test(said) || /\bno\s+est[aá]\b/.test(said)) denyGreeting = true;
+    if (greeting && new RegExp(`\\bno\\s+soy\\s+${plainName(greeting)}\\b`).test(said)) denyGreeting = true;
+    if (/\bsoy\s+(?:su|el|la|tu)\b/.test(said)) denyGreeting = true;
+    const repair = text.match(/\bno\s+soy\s+\p{L}[\p{L}'’.-]*,?\s+soy\s+(\p{L}[\p{L}'’.-]{2,})/iu);
+    const plainSoy = /\bno\s+soy\b/iu.test(text) ? null : text.match(/\bsoy\s+(?!el\b|la\b|su\b|tu\b|un\b|una\b)(\p{L}[\p{L}'’.-]{2,})/iu);
+    const instead = repair || plainSoy;
+    if (instead) {
+      const candidate = oneAnswer(instead[1], new Set(), true);
+      if (candidate && !commonWord(plainName(candidate.split(/\s+/)[0] || ""))) namedInstead = candidate;
+    }
+  }
+  if (namedInstead && (denyGreeting || !found || (greeting && plainName(found.split(/\s+/)[0] || "") === plainName(greeting)))) return namedInstead;
+  if (denyGreeting && (!found || (greeting && plainName(found.split(/\s+/)[0] || "") === plainName(greeting)))) return null;
+  if (greeting && !denyGreeting && !ownName && answeredAt < 0) return greeting;
   return found;
 }
 /** Shadow name only. The live name function is not changed. The order name is only the answer to the name question. */

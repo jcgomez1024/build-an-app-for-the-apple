@@ -368,7 +368,7 @@ test("a volunteered name is kept, and a greeting alone is not", async () => {
     ["caller", "Karen."],
   ]);
   assert.equal(karen.customerName, "Karen");
-  for (const name of ["Vincent", "Brent", "Gallo", "Pastor", "Cash", "Marco", "Olive", "Bueno", "Mora", "Nena", "Vivian", "Javier", "Irving", "Shelly"]) {
+  for (const name of ["Vincent", "Brent", "Marco", "Nena", "Vivian", "Javier", "Irving", "Shelly"]) {
     const named = await order([
       ["caller", "Un burrito de pollo."],
       ["staff", "¿Su nombre?"],
@@ -675,7 +675,7 @@ test("a name question is recognized, and the answer is kept whole", async () => 
     ["caller", "Nayeli and Anacleto."],
   ]);
   assert.equal(both.customerName, "Nayeli and Anacleto");
-  for (const word of ["Bueno", "Cash", "Simón", "Rocío", "Rosario"]) {
+  for (const word of ["Rocío", "Rosario"]) {
     const named = await order([
       ["caller", "Un burrito de pollo."],
       ["staff", "¿Su nombre?"],
@@ -827,8 +827,17 @@ test("a name after other words is kept, and a phrase fragment is not a name", as
 });
 
 test("a verb, a courtesy phrase, or a street word is not the customer name", async () => {
-  const leaks = ["Debiste", "Give", "Encargar", "Saber", "Avenue", "Dígame", "Espere", "Número", "Tel", "Same", "What", "Adentro"];
-  for (const word of leaks) {
+  const everyday = ["Give", "Avenue", "Número", "Tel", "Same", "What", "Adentro"];
+  for (const word of everyday) {
+    const asked = await order([
+      ["caller", "Un taco de pastor."],
+      ["staff", "¿Su nombre?"],
+      ["caller", `${word}.`],
+    ]);
+    assert.equal(asked.customerName, undefined, word);
+  }
+  const keptWords = ["Debiste", "Encargar", "Saber", "Dígame", "Espere"];
+  for (const word of keptWords) {
     const asked = await order([
       ["caller", "Un taco de pastor."],
       ["staff", "¿Su nombre?"],
@@ -1071,5 +1080,60 @@ test("a name said like a question stays, and a phrase that is not a name does no
     ["staff", "¿Su nombre?"],
     ["caller", "Simón."],
   ]);
-  assert.equal(simon.customerName, "Simón");
+  assert.equal(simon.customerName, undefined);
+  for (const word of ["Gallo", "Pastor", "Olive", "Bueno", "Cash", "Flautas", "Atole", "Pepino", "Ventana", "Lunes", "Dinero", "Hammer", "Exacto", "Gotcha"]) {
+    const everyday = await order([
+      ["caller", "Una quesadilla de queso."],
+      ["staff", "¿Su nombre?"],
+      ["caller", word + "."],
+    ]);
+    assert.equal(everyday.customerName, undefined, word);
+  }
+  const nombre = await order([
+    ["caller", "Una quesadilla de queso."],
+    ["staff", "¿Nombre?"],
+    ["caller", "Sí."],
+  ]);
+  assert.equal(nombre.customerName, undefined);
+  const shop = await order([
+    ["staff", "Cocina Elvis."],
+    ["caller", "Una quesadilla de queso."],
+  ]);
+  assert.notEqual(shop.customerName, "Cocina");
+  assert.notEqual(shop.customerName, "Elvis");
+  const clear = await order([
+    ["caller", "Una quesadilla de queso."],
+    ["staff", "¿Su nombre?"],
+    ["caller", "Nova."],
+    ["staff", "Nora."],
+  ]);
+  assert.equal(clear.customerName, "Nova");
+  const gideon = await order([
+    ["caller", "Una quesadilla de queso."],
+    ["staff", "Under Gideon?"],
+    ["caller", "Yup."],
+  ]);
+  assert.equal(gideon.customerName, "Gideon");
+  const handoff = await order([
+    ["staff", "Buenas tardes, Agustín."],
+    ["caller", "No soy Agustín, soy Remedios."],
+  ]);
+  assert.equal(handoff.customerName, "Remedios");
+  const niece = await order([
+    ["caller", "Es para Alexandra, mi nieto lo va a recoger."],
+  ]);
+  assert.equal(niece.customerName, "Alexandra");
+  const syllables = await order([
+    ["caller", "Una quesadilla de queso."],
+    ["staff", "¿Su nombre?"],
+    ["caller", "Mar-ee-oh."],
+    ["staff", "Mario."],
+  ]);
+  assert.equal(syllables.customerName, "Mario");
+  const garble = await order([
+    ["caller", "Una quesadilla de queso."],
+    ["staff", "¿Su nombre?"],
+    ["caller", "¿Fris?"],
+  ]);
+  assert.equal(garble.customerName, undefined);
 });
