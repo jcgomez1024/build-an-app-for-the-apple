@@ -1031,7 +1031,7 @@ test("a name said like a question stays, and a phrase that is not a name does no
     ["caller", "Won."],
     ["staff", "Juan."],
   ]);
-  assert.equal(echoed.customerName, "Won");
+  assert.equal(echoed.customerName, "Juan");
   const both = await order([
     ["staff", "¿Juan Torres?"],
     ["caller", "Sí."],
