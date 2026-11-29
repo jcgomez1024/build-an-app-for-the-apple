@@ -1,7 +1,18 @@
 // Shadow-only repairs. Live elvi does not import this module.
+import { readFileSync } from "node:fs";
 import { carryoverWants } from "./carryover.js";
 import { applyMenudoSinPata } from "./list-repair.js";
 import { frozenPhoneMenu } from "./phone-menu.js";
+
+/** Published given names and surnames (name-dataset ranks). A name is rank 4000 or better in an English- or Spanish-speaking country, or rank 200 or better in any country. The lists are that ranking, not words from calls. */
+function loadNameFile(file: string): Set<string> {
+  return new Set(readFileSync(new URL(file, import.meta.url), "utf8").split(/\s+/).filter(Boolean));
+}
+const GIVEN_NAMES = loadNameFile("./given-names.txt");
+const SURNAMES = loadNameFile("./surnames.txt");
+function isGivenName(word: string): boolean {
+  return GIVEN_NAMES.has(word);
+}
 
 type Turn = { speaker?: string; text?: string };
 const fold = (s: string) => String(s || "").toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
@@ -655,7 +666,7 @@ function phraseNotName(shape: string): boolean {
   if (/\byou\b/.test(shape)) return true;
   if (/^(?:no\s+)?(?:le\s+)?habla\b/.test(shape)) return true;
   const words = shape.split(/\s+/).filter(Boolean);
-  if (words.length === 1 && CLOSED_TIME.has(words[0])) return true;
+  if (words.length === 1 && CLOSED_TIME.has(words[0]) && !isGivenName(words[0])) return true;
   return false;
 }
 function courtesyPhrase(text: string): boolean {
@@ -1178,24 +1189,17 @@ function oneAnswer(text: string, blocked: Set<string>, fromCue = false): string 
   if (content.every((token) => nonNameReply(token))) return null;
   const particle = /^(?:y|e|de|del|la|las|los|and)$/i;
   const prep = /^(?:for|para|al)$/i;
-  /** A word that can stand in a person's name. Closed-class grammar cannot. */
-  const given = (token: string) => {
-    if (/^(?:i|you|we|they|he|she|it|that|what|who|let)'(?:ll|d|m|re|ve|s)$/i.test(token)) return false;
-    const word = plainName(token);
-    if (!word) return false;
-    if (NAME_OK.has(word)) return true;
-    if (particle.test(token) || prep.test(word)) return false;
-    if (FUNCTION_WORD.has(word) || PRONOUN.has(word) || NUMBER_WORD.test(word)) return false;
-    if (NOT_NAME.has(word) || ORDINARY.has(word) || ADVERB.has(word)) return false;
-    return true;
-  };
+  const closed = (word: string) => FUNCTION_WORD.has(word) || PRONOUN.has(word) || NUMBER_WORD.test(word)
+    || NOT_NAME.has(word) || ORDINARY.has(word) || ADJECTIVE.has(word) || ADVERB.has(word) || VERB.has(word)
+    || EVERYDAY.has(word) || FOOD.has(word) || menuBlockWords().has(word);
+  const surname = (word: string) => word.length >= 3 && !closed(word) && (SURNAMES.has(word) || !isGivenName(word));
   let index = 0;
-  while (index < kept.length - 1 && /^(?:el|la)$/i.test(plainName(kept[index]))) index += 1;
+  while (index < kept.length && !isGivenName(plainName(kept[index]))) index += 1;
   const shown: string[] = [];
   while (index < kept.length) {
     const word = plainName(kept[index]);
     if (shown.length && prep.test(word)) break;
-    if (given(kept[index])) {
+    if (isGivenName(word)) {
       shown.push(kept[index]);
       index += 1;
       continue;
@@ -1203,19 +1207,28 @@ function oneAnswer(text: string, blocked: Set<string>, fromCue = false): string 
     if (shown.length && particle.test(word)) {
       let look = index + 1;
       while (look < kept.length && particle.test(plainName(kept[look]))) look += 1;
-      if (look < kept.length && given(kept[look])) {
-        while (index < look) {
+      if (look < kept.length && isGivenName(plainName(kept[look]))) {
+        while (index <= look) {
           shown.push(kept[index]);
           index += 1;
         }
         continue;
       }
+      break;
+    }
+    if (shown.length && surname(word)) {
+      shown.push(kept[index]);
+      index += 1;
+      continue;
     }
     break;
   }
-  if (!shown.length) return null;
-  const tail = kept.slice(index);
-  if (tail.length && ADJECTIVE.has(plainName(tail[0]))) return null;
+  if (!shown.length) {
+    const only = content.length === 1 ? plainName(content[0]) : "";
+    if (doubledLetters(text).length && only) return showAnswer(content[0]);
+    if (only && (VERB.has(only) || ENGLISH_VERB.has(only)) && !commonWord(only) && !menuBlockWords().has(only)) return showAnswer(content[0]);
+    return null;
+  }
   while (shown.length && particle.test(plainName(shown[shown.length - 1]))) shown.pop();
   while (shown.length && particle.test(plainName(shown[0]))) shown.shift();
   const named = shown.filter((token) => !particle.test(plainName(token)));
@@ -1434,7 +1447,7 @@ function nameForOrder(turns: Turn[]): string | null {
       const next = all[cursor];
       if (next.speaker === "staff" && String(next.text || "").trim()) {
         const heardName = answers.some((at) => answerName(all[at].text || "", new Set()));
-        if (!heardName && !skippedStaff && !asksForOrderName(next.text || "") && !questionedName(next.text || "")) {
+        if (!heardName && !skippedStaff && !asksForOrderName(next.text || "") && !questionedName(next.text || "") && !statedName(next.text || "") && !confirmedReadBack(next.text || "")) {
           aside = String(next.text || "");
           skippedStaff = true;
           continue;
@@ -1473,7 +1486,13 @@ function nameForOrder(turns: Turn[]): string | null {
       const piece = spelling ? letters : answerName(said, blocked);
       if (!piece) {
         const garble = said.match(/(\p{L}{3,5})\s*\?\s*$/u);
+        const tokens = String(said).match(/\p{L}[\p{L}'’-]{2,}/gu) || [];
+        const one = tokens.filter((token) => {
+          const word = plainName(token);
+          return word.length >= 3 && !FUNCTION_WORD.has(word) && !NUMBER_WORD.test(word) && !/^(?:eh|mm|um|uh|ah|oh)$/.test(word);
+        });
         if (garble) attempt = garble[1];
+        else if (one.length === 1 && !isGivenName(plainName(one[0]))) attempt = one[0];
         continue;
       }
       const next = applyDoubles(piece, doubledLetters(said));
@@ -1501,6 +1520,14 @@ function nameForOrder(turns: Turn[]): string | null {
       if (repaired) name = repaired;
     }
     const heard = statedName(staffAfter) || confirmed;
+    const heardHead = plainName((heard || "").split(/\s+/)[0] || "");
+    if (!name && attempt && !/[?¿]/.test(callerText) && attempt.split(/\s+/).length === 1 && heard && isGivenName(heardHead)) {
+      const left = plainName(attempt);
+      if (stutterAttempt(callerText) && left.charAt(0) === heardHead.charAt(0)) name = heard;
+      else if (!isGivenName(left) && left.length > heardHead.length && editDistance(left, heardHead) <= 2) name = attempt.replace(/[.!]+$/u, "");
+      else if (!isGivenName(left) && editDistance(left, heardHead) <= 2 && left.length >= 4) name = heard;
+      else if (!isGivenName(left) && (heard || "").split(/\s+/).length === 1) name = heard;
+    }
     const shaky = /\p{L}{1,8}(?:-\p{L}{1,8}){1,}/u.test(callerText) || stutterAttempt(callerText);
     if (name && !spelledLetters && heard && shaky && (/-/u.test(callerText) || plainName(name).replace(/-/g, "") !== plainName(heard)) && !hOnlyEdit(plainName(name).replace(/-/g, ""), plainName(heard)) && !repeatsOwnName(all, cursor, name)) name = heard;
     const prompted = staffPromptName(turn.text || "");
