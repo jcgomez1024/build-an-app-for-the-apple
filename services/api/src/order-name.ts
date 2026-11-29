@@ -1,4 +1,5 @@
 import { stripNameFillers, NAME_FILLER } from "./caller-memory.js";
+import { frozenPhoneMenu } from "./phone-menu.js";
 import { YES_NAME as YES } from "./order-lexicon.js";
 // ordername1: the name on each phone order. Elvi asks before wrapping up ("¿A nombre de quién?") or lightly confirms a
 // saved one ("¿Sigue a nombre de X?"), accepts corrections, and the name goes on the Square order + caller memory as an
@@ -84,7 +85,8 @@ export function nameFromAnswer(text: string): string | null {
     const first = s.match(/^(\p{Lu}[\p{L}'’-]+)[.!]\s+\p{L}/u);
     if (closed && first && !NOT_NAMES.test(first[1]) && !NOT_NAME.test(first[1]) && !CLOSING_WORD.test(first[1]) && !/^(?:oh|okay|ok|well|so|and|yes|yeah|no|sorry|hi|hello|hey|thanks?)$/i.test(first[1])) { const n = cleanFullName(first[1]); if (n) return n; } }
   // felipe1 (CA2adaa5): "Ah, nombre de Felipe" → Felipe (never "Nombre De Felipe")
-  { const t = s.replace(NOMBRE_LEAD, ""); if (t !== s && /\p{L}/u.test(t)) s = t; }
+  let fromNombreLead = false;
+  { const t = s.replace(NOMBRE_LEAD, ""); if (t !== s && /\p{L}/u.test(t)) { fromNombreLead = true; s = t; } }
   // joel1: spelled letters beat everything else in the answer ("J O E L" → Joel, not Joey)
   {
     const sp = nameFromSpelledLetters(s);
@@ -125,6 +127,7 @@ export function nameFromAnswer(text: string): string | null {
   if (/\bs[eé]\b/iu.test(s) && (/\bapple\b/iu.test(s) || /^\s*s[eé]\s*$/iu.test(s) || /\bs[eé]\s+\p{Lu}/u.test(s))) return null;
   if (/[¿?]/.test(s) && /\b(?:ser[ií]a|cuesta|cost|price|precio|tiempo)\b/iu.test(s)) return null;
   const ph = s.match(new RegExp(PHRASE.source + "(.+)$", "iu"));
+  const volunteeredPhrase = !!ph || fromNombreLead;
   if (ph) {
     // jorge1: "A nombre de Jorge. Jorge va a pasar por ellos." → take Jorge before pickup clause
     let rest = ph[1].split(/[.!?]|\s+va\s+a\s+pasar\b/iu)[0] || ph[1];
@@ -145,10 +148,10 @@ export function nameFromAnswer(text: string): string | null {
       if (n) return n;
     }
   }
-  // jesus1: drop leading filler tokens still stuck on ("Ves Jesús" → "Jesús")
+  // jesus1: drop leading filler tokens still stuck on ("Ves Jesús" → "Jesús", "Pero Ramiro" → "Ramiro")
   {
     const ws = s.split(" ").filter(Boolean);
-    while (ws.length && /^(ves|vea|mira|oye|oiga|diga|dime|d[ií]game)$/iu.test(ws[0])) ws.shift();
+    while (ws.length > 1 && /^(ves|vea|mira|oye|oiga|diga|dime|d[ií]game|pero|pues)$/iu.test(ws[0]) && /^\p{Lu}/u.test(ws[1])) ws.shift();
     s = ws.join(" ");
   }
   // mau1 (CAc68af8): "Soy yo, que Mau" / "que Mau" / "El que Mau" — yo/que/soy are fillers, not the name
@@ -228,10 +231,13 @@ export function nameFromAnswer(text: string): string | null {
   if (/^(hasta|bye|goodbye|adi[oó]s|chao|chau|ciao|tchau|chaito|bye|bai|v[aá]monos)$/iu.test(words[0])) return null;
   // ca11603f/daryl1: strip leading A/For/Para before NOT_NAMES so "A Lupita" → Lupita (A is in NOT_NAMES)
   while (words.length >= 2 && /^(?:for|para|a)$/iu.test(words[0]) && /^\p{Lu}/u.test(words[1])) words = words.slice(1);
-  if (!words.length || NOT_NAMES.test(words[0])) return null;
+  if (!words.length) return null;
+  const functionWord = /^(?:qu[eé]|se|lo|la|le|los|las|otro|otra|otros|otras|unos|unas|para|por|con|de|del|y|e|o|a|al|el|un|una|yo|t[uú]|su|mi|te|me|nos|les|disculp\w*|perd[oó]n\w*|permiso)$/iu;
+  const namedDespiteAddress = volunteeredPhrase && !NOT_NAME.test(words[0]) && !isOrderWord(words[0]) && !functionWord.test(words[0]);
+  if (NOT_NAMES.test(words[0]) && !namedDespiteAddress) return null;
   // joseA1: "Ah, es en" / bare prepositions are not names
   if (words.length === 1 && words[0].length <= 2) return null;
-  if (!words.length || NOT_NAMES.test(words[0])) return null;
+  if (!words.length || (NOT_NAMES.test(words[0]) && !namedDespiteAddress)) return null;
   return cleanFullName(words.join(" "));
 }
 /** Caller's answer to a name question → the order name (confirmed or corrected), or null to ask again. */
@@ -429,11 +435,45 @@ const isDishish = (w: string) => DISH_TOKENS.includes(foldFoodTok(w)) || isUnres
 export function callerSelfNamed(turns: Array<{ speaker: string; text: string }>, name: string): boolean {
   const f = foldFoodTok(String(name || "").split(/\s+/)[0] || "");
   if (f.length < 2) return false;
-  const re = new RegExp(String.raw`\b(?:soy|me\s+llamo|mi\s+nombre\s+es|(?:le\s+)?habla|this\s+is|my\s+name\s+is|i'?m|a\s+nombre\s+de)\s+${f}\b`, "iu");
+  const re = new RegExp(String.raw`\b(?:soy|me\s+llamo|mi\s+nombre\s+es|(?:le\s+)?habla|this\s+is|my\s+name\s+is|i'?m|a[l]?\s+nombre\s+de)\s+${f}\b`, "iu");
   return turns.some((t) => t.speaker === "caller" && re.test(foldFoodPhrase(t.text)));
 }
+let orderVocab: Set<string> | null = null;
+/** Words the Square menu uses for an item, a drink, or a flavor. Built from the catalog, not from example names. */
+function orderWords(): Set<string> {
+  if (orderVocab) return orderVocab;
+  orderVocab = new Set<string>();
+  let menu: any[] = [];
+  try { menu = frozenPhoneMenu() || []; } catch { menu = []; }
+  const add = (value: unknown) => {
+    for (const word of String(value || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().split(/[^a-z0-9]+/)) {
+      if (word.length < 3 || NOT_NAME.test(word)) continue;
+      orderVocab!.add(word);
+    }
+  };
+  for (const item of menu) {
+    add(item?.name); add(item?.nameEs); add(item?.readbackName); add(item?.readbackNameEs);
+    for (const alias of item?.aliases || []) add(alias);
+    for (const group of item?.modifierGroups || []) for (const option of group?.options || []) add(typeof option === "string" ? option : option?.name);
+  }
+  return orderVocab;
+}
+function isOrderWord(word: string): boolean {
+  const token = foldName(String(word || "")).replace(/[^a-z0-9]/g, "");
+  if (token.length < 3) return false;
+  if (orderWords().has(token)) return true;
+  // Agua and fruit flavors. A bare answer of one of these is an order word even when the menu row is missing.
+  return /^(?:horchata|jamaica|tamarindo|fresa|mango|guayaba|sandia|melon|pina|limon|naranja|mandarina|papaya|coco|avena|pepino|mamey|guanabana|maracuya|durazno|manzana|uva|ciruela|platano|guava|strawberry|pineapple|tamarind|lime|orange)$/.test(token);
+}
+/** A menu item, brand, or flavor said where a name would go. A volunteered "soy / me llamo / a nombre de" stays. */
+function isProductName(name: string, turns?: Array<{ speaker: string; text: string }>): boolean {
+  const first = String(name || "").trim().split(/\s+/)[0]?.replace(/[.,!?¡¿]+/g, "") || "";
+  if (!first || (turns && callerSelfNamed(turns, first))) return false;
+  return isOrderWord(first);
+}
 /** Dish token or a close STT of one. Unresolved words (doritas/volcanes) never persist.
- *  Other dish tokens persist only when the caller answered the name ask, spelled it, or said "soy/me llamo …". */
+ *  Other dish tokens persist only when the caller answered the name ask, spelled it, or said "soy/me llamo …".
+ *  A menu flavor still must not be saved just because it answered the name ask. */
 export function isFoodNameBlocked(name: string, source?: string | null, turns?: Array<{ speaker: string; text: string }>): boolean {
   const first = String(name || "").trim().split(/\s+/)[0]?.replace(/[.,!?¡¿]+/g, "") || "";
   if (!first) return false;
@@ -442,7 +482,7 @@ export function isFoodNameBlocked(name: string, source?: string | null, turns?: 
   const close = !dish && isCloseFoodStt(first);
   if (!dish && !close) return false;
   if (unresolved) return true;
-  if (source === "staff-ask" || source === "spelled") return false;
+  if ((source === "staff-ask" || source === "spelled") && !isOrderWord(first)) return false;
   if (turns && callerSelfNamed(turns, first)) return false;
   return true;
 }
@@ -761,25 +801,49 @@ function volunteeredTicketName(turns: Array<{ speaker: string; text: string }>):
   for (const t of turns) {
     if (t.speaker !== "caller") continue;
     const text = String(t.text || "");
-    for (const m of text.matchAll(/\b(?:a|al)\s+nombre\s+de\s+(\p{Lu}[\p{L}'-]+)/gu)) {
-      if (!NOT_NAMES.test(m[1])) found = cleanFirstName(m[1]) || m[1];
+    for (const m of text.matchAll(/\b(?:a|al)\s+nombre\s+de\s+(\p{Lu}[\p{L}'-]+)/giu)) {
+      if (!NOT_NAME.test(m[1]) && !isOrderWord(m[1]) && !/^(?:qu[eé]|se|lo|la|otro|otra|unos|unas|para|por|con|de|el|un|una|yo|disculp\w*|perd[oó]n\w*|permiso)$/iu.test(m[1])) found = cleanFirstName(m[1]) || m[1];
     }
-    for (const m of text.matchAll(/\b(?:soy|me\s+llamo|mi\s+nombre\s+es)\s+(\p{Lu}[\p{L}'-]+)/gu)) {
-      if (!NOT_NAMES.test(m[1])) found = cleanFirstName(m[1]) || m[1];
+    for (const m of text.matchAll(/\b(?:soy|me\s+llamo|mi\s+nombre\s+es)\s+(\p{Lu}[\p{L}'-]+)/giu)) {
+      if (!NOT_NAME.test(m[1]) && !isOrderWord(m[1]) && !/^(?:qu[eé]|se|lo|la|otro|otra|unos|unas|para|por|con|de|el|un|una|yo|disculp\w*|perd[oó]n\w*|permiso)$/iu.test(m[1])) found = cleanFirstName(m[1]) || m[1];
     }
   }
   return found;
 }
-/** A word before a comma, or a filler before a proper name, is not the name. */
+const NAME_ASK_CUE = /\b(?:nombre|name|qui[eé]n|who)\b/iu;
+const GREET_WORD = /^(?:hola|hello|hi|hey|oye|oiga|buenas?|buen[oa]s|oh|ah|eh)$/iu;
+function staffAskedName(turns: Array<{ speaker: string; text: string }>, before: number): boolean {
+  for (let i = before - 1; i >= 0; i--) {
+    if (turns[i].speaker !== "staff") continue;
+    return NAME_ASK_CUE.test(String(turns[i].text || ""));
+  }
+  return false;
+}
+/** A greeting or filler before a name is not itself the name. It does not create a name from an address. */
 function nameAfterLead(turns: Array<{ speaker: string; text: string }>): { preface: string; name: string } | null {
-  for (const t of turns) {
+  for (let i = 0; i < turns.length; i++) {
+    const t = turns[i];
     if (t.speaker !== "caller") continue;
     const text = String(t.text || "").trim();
-    const comma = text.match(/^\s*(\p{L}{2,})\s*,\s*(\p{Lu}[\p{L}'-]{2,})\b/u);
-    if (comma && !NOT_NAMES.test(comma[2])) return { preface: comma[1], name: cleanFirstName(comma[2]) || comma[2] };
-    const two = text.match(/^\s*(\p{L}+)\s+(\p{Lu}[\p{L}'-]{2,})\s*[.!?]*$/u);
-    if (!two || foldName(two[1]) === foldName(two[2]) || NOT_NAMES.test(two[2])) continue;
-    if (NOT_NAMES.test(two[1]) || NOT_NAME.test(two[1]) || NAME_FILLER.test(two[1])) return { preface: two[1], name: cleanFirstName(two[2]) || two[2] };
+    const comma = text.match(/^\s*(\p{L}{2,})\s*,\s*(\p{Lu}[\p{L}'-]{2,})\s*[.!?]*\s*$/u);
+    if (!comma || NOT_NAME.test(comma[2]) || isOrderWord(comma[2])) continue;
+    const greet = GREET_WORD.test(comma[1]) || NOT_NAMES.test(comma[1]) || NOT_NAME.test(comma[1]) || NAME_FILLER.test(comma[1]);
+    if (!staffAskedName(turns, i) || !greet) continue;
+    if (NOT_NAMES.test(comma[2]) && NOT_NAME.test(comma[2])) continue;
+    return { preface: comma[1], name: cleanFirstName(comma[2]) || comma[2] };
+  }
+  return null;
+}
+/** "Reina." after the name ask is the caller. The same word as a vocative, with no ask, is not. */
+function addressWordAnswer(turns: Array<{ speaker: string; text: string }>): string | null {
+  for (let i = 0; i < turns.length; i++) {
+    if (turns[i].speaker !== "staff" || !NAME_ASK_CUE.test(String(turns[i].text || ""))) continue;
+    const next = turns.slice(i + 1).find((t) => t.speaker === "caller");
+    if (!next) continue;
+    const m = String(next.text || "").trim().match(/^\s*(\p{Lu}[\p{L}'-]{2,})\s*[.!?]*$/u);
+    if (!m || NOT_NAME.test(m[1]) || NAME_FILLER.test(m[1]) || isOrderWord(m[1]) || GOODBYE_NAME.test(m[1]) || /^(?:disculp|perd[oó]n|permiso)/iu.test(m[1])) continue;
+    if (!NOT_NAMES.test(m[1])) continue;
+    return cleanFirstName(m[1]) || m[1];
   }
   return null;
 }
@@ -824,34 +888,38 @@ function withoutStaffDiminutive(name: string, turns: Array<{ speaker: string; te
   }
   return name;
 }
-/** "Hola, X" alone is a greeting, not the caller, unless they also volunteered that name. */
+/** "Hola, X" or "Oye, X" is a greeting, not the caller, unless they volunteered it or answered the name ask. */
 function greetedOnly(name: string, turns: Array<{ speaker: string; text: string }>): boolean {
   const first = foldName(String(name || "").split(/\s+/)[0] || "");
   if (first.length < 2) return false;
-  const greet = new RegExp(`^\\s*(?:hola|hello|hi|hey)\\s*,?\\s+${first}\\b`, "iu");
+  const greet = new RegExp(`^\\s*(?:hola|hello|hi|hey|oye|oiga)\\s*,?\\s+${first}\\b`, "iu");
   const volunteer = new RegExp(`\\b(?:soy|me\\s+llamo|mi\\s+nombre\\s+es|habla|a\\s+nombre\\s+de|al\\s+nombre\\s+de|this\\s+is|i'?m|my\\s+name\\s+is)\\s+${first}\\b`, "iu");
   const greeted = turns.some((t) => t.speaker === "caller" && greet.test(String(t.text || "")));
   if (!greeted) return false;
-  return !turns.some((t) => t.speaker === "caller" && volunteer.test(String(t.text || "")));
+  if (turns.some((t) => t.speaker === "caller" && volunteer.test(String(t.text || "")))) return false;
+  return !turns.some((t, i) => t.speaker === "caller" && greet.test(String(t.text || "")) && staffAskedName(turns, i));
 }
 export function nameFromTranscriptInfo(turns: Array<{ speaker: "caller" | "staff"; text: string }>): ReturnType<typeof nameFromTranscriptInfo0> {
   const ticket = volunteeredTicketName(turns);
   const lead = nameAfterLead(turns);
   const offered = confirmedOfferedName(turns);
+  const addressed = addressWordAnswer(turns);
   let r = nameFromTranscriptInfoG(turns);
   const group = r?.group;
   if (r && GOODBYE_NAME.test(String(r.name).split(/\s+/)[0].replace(/[.,!?¡¿]+/g, ""))) r = null;
-  if (lead && (!r || foldName(r.name.split(/\s+/)[0]) === foldName(lead.preface))) {
+  if (lead && !isProductName(lead.name, turns) && (!r || foldName(r.name.split(/\s+/)[0]) === foldName(lead.preface))) {
     return { name: lead.name, thirdPerson: false, source: "volunteer", ...(group ? { group } : {}) };
   }
   if (!r && ticket) return { name: withoutStaffDiminutive(ticket, turns), thirdPerson: false, source: "volunteer", ...(group ? { group } : {}) };
   if (r && greetedOnly(r.name, turns)) r = null;
-  if (!r && offered) return { name: offered, thirdPerson: false, source: "staff-ask" };
+  if (r && isProductName(r.name, turns)) r = null;
+  if (!r && offered && !isProductName(offered, turns)) return { name: offered, thirdPerson: false, source: "staff-ask" };
+  if (!r && addressed) return { name: addressed, thirdPerson: false, source: "staff-ask" };
   if (!r) return null;
   const first = String(r.name).split(/\s+/)[0].replace(/[.,!?¡¿]+/g, "");
-  if (GOODBYE_NAME.test(first)) return offered ? { name: offered, thirdPerson: false, source: "staff-ask" } : (ticket ? { name: ticket, thirdPerson: false, source: "volunteer" } : null);
+  if (GOODBYE_NAME.test(first)) return offered && !isProductName(offered, turns) ? { name: offered, thirdPerson: false, source: "staff-ask" } : (ticket ? { name: ticket, thirdPerson: false, source: "volunteer" } : null);
   // doritas1: food words and close STT of them are not the saved name when the caller never self-identified.
-  if (isFoodNameBlocked(r.name, r.source, turns)) return ticket ? { name: ticket, thirdPerson: false, source: "volunteer" } : null;
+  if (isFoodNameBlocked(r.name, r.source, turns) || isProductName(r.name, turns)) return ticket ? { name: ticket, thirdPerson: false, source: "volunteer" } : null;
   const kept = withoutStaffDiminutive(r.name, turns);
   return kept === r.name ? r : { ...r, name: kept };
 }
