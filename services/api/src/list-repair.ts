@@ -3936,9 +3936,32 @@ export function menudoSplitText(text: string): { con: number; reg: number } | nu
 }
 const STAFF_PATA_Q = /\bcon\s+pata\b[^.]{0,10}\?|\?\s*con\s+pata\b|¿\s*(?:lo\s+quiere\s+|los\s+quiere\s+|lo\s+quieres\s+)?con\s+pata/iu;
 const CALLER_YES = /^\s*(?:(?:y|ah|eh|este|mm+)[,.\s]+)*(?:s[ií]|claro|aj[aá]|[oó]rale|ok(?:ay)?|yes|eso|con\s+pata)(?![\p{L}])/iu;
-/** After-call: split "uno con pata y el otro normal"; staff "¿Con pata?" + caller "sí" → Menudo con Pata. */
+const callerAgreed = (text: string) => /^\s*(?:s[ií]|claro|ok(?:ay)?|perfecto|aj[aá]|yes)(?!\p{L})/iu.test(text) && !/(?<!\p{L})no(?!\p{L})/iu.test(text);
+/** After-call: split "uno con pata y el otro normal"; staff "¿Con pata?" + caller "sí" → Menudo con Pata.
+ *  A confirmed "con pata" must not stay the regular menudo. */
 export function applyMenudoPata(cart: any[], turns: Turn[]): boolean {
-  const men = cart.filter(isMenudo); if (!men.length) return false;
+  const men = cart.filter(isMenudo);
+  const callerBlob = plain(turns.filter((t) => t.speaker === "caller").map((t) => t.text).join(" "));
+  const saidSin = /\bsin\s+patas?\b/.test(callerBlob);
+  const saidCon = !saidSin && (/\bmenudos?\b[^.]{0,40}\bcon\s+patas?\b/.test(callerBlob) || /\bcon\s+patas?\b[^.]{0,20}\bmenudos?\b/.test(callerBlob));
+  let staffConfirmed = false;
+  if (!saidSin) {
+    for (let i = 0; i < turns.length; i++) {
+      if (turns[i].speaker !== "staff" || !/\bmenudo\b/iu.test(String(turns[i].text)) || !/\bcon\s+pata\b/iu.test(String(turns[i].text)) || /\bsin\s+pata\b/iu.test(String(turns[i].text))) continue;
+      const next = turns.slice(i + 1).find((t) => t.speaker === "caller");
+      if (next && callerAgreed(String(next.text))) staffConfirmed = true;
+    }
+  }
+  if ((saidCon || staffConfirmed) && !saidSin) {
+    const like = men.find((l) => l.itemId === MEN_REG) || men[0];
+    const qty = like ? (Number(like.quantity) || 1) : (numOf((callerBlob.match(new RegExp(`\\b(${NUMW})\\s+menudos?\\b`)) || [])[1] || "") || 1);
+    const alreadyPata = cart.some((l) => /con-pata|con_pata/i.test(String(l.itemId || "")));
+    if (!alreadyPata) {
+      if (like && like.itemId === MEN_REG) { const at = cart.indexOf(like); cart[at] = menLine(true, qty, like); return true; }
+      if (!men.length && !cart.some((l) => /menudo/i.test(String(l.itemId || "")))) { cart.push(menLine(true, qty)); return true; }
+    }
+  }
+  if (!men.length) return false;
   const callerTxt = turns.filter((t) => t.speaker === "caller").map((t) => String(t.text));
   for (const tx of callerTxt) {
     const sp = menudoSplitText(tx); if (!sp) continue;

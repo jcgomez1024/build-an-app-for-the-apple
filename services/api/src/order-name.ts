@@ -71,6 +71,12 @@ export function thirdPersonName(text: string): string | null {
 }
 const orderOnly = new Map<string, number>(); // folded first name → marked-at ms
 const foldName = (n: string) => (cleanFirstName(n) || n).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+/** Greeting, filler, reply particle, or a food/everyday answer. These must not be the order name. */
+export function isBlockedAnswerName(name: string): boolean {
+  const f = foldName(String(name || "").trim().split(/\s+/)[0] || "");
+  return /^(?:buenos|buenas|lo|asi|ye|me|give|nombre|pero|pepper|fresa)$/.test(f);
+}
+const EVERYDAY_GIVEN = /^(?:rosa|dulce|reina|domingo|margarita)$/i;
 export function markOrderOnlyName(name: string, now = Date.now()) { orderOnly.set(foldName(name), now); }
 export function isOrderOnlyName(name: string, now = Date.now()): boolean { const t = orderOnly.get(foldName(name)); return t != null && now - t < 30 * 60_000; }
 const CLOSING_LEAD = /^[\s,.!]*(?:(?:no|nope|nah|yes|yeah|ok(?:ay)?|um+|uh+)[\s,.!]+)*(?:that(?:'|’|\s)?s\s+(?:all|it|everything)|that(?:'|’)?ll\s+be\s+(?:all|it)|that\s+will\s+be\s+(?:all|it)|that\s+is\s+(?:all|it)|(?:eso\s+)?(?:es|ser[ií]a|ser[aá])\s+todo|nothing\s+else|nada\s+m[aá]s)(?:\s+for\s+(?:now|me|today))?(?:\s*,?\s*(?:thanks?|thank\s+you|gracias))?[\s,.!]*/iu;
@@ -321,7 +327,7 @@ export function nameFromStaffAsk(turns: Array<{ speaker: "caller" | "staff"; tex
           t.text.match(/^\s*([\p{Lu}][\p{Ll}áéíóúñ]+)\s*[.!]\s*$/u) ||
           t.text.match(/,\s*([\p{Lu}][\p{Ll}áéíóúñ]+)\s*[.!]\s*$/u) ||
           t.text.match(/,\s*([\p{Lu}][\p{Ll}áéíóúñ]+)\s*,?\s*(?:por\s+lo\s+menos)\b/u);
-        if (echo && !NOT_NAMES.test(echo[1])) {
+        if (echo && !NOT_NAMES.test(echo[1]) && !isBlockedAnswerName(echo[1])) {
           const n = cleanFirstName(echo[1]);
           // gino1: last staff confirm wins (Gino over earlier ¿Guino?)
           if (n) { staffEcho = n; staffEchoHits += 1; }
@@ -755,14 +761,105 @@ export function esParaName(turns: Array<{ speaker: string; text: string }>): str
 }
 // jennifer1 (CA8da140): a tail segment ending in "Ciao." made Ciao the order name — goodbyes are never names, on any path.
 export const GOODBYE_NAME = /^(?:ciao|chao|chau|tchau|chaito|chaíto|bye(?:[\s-]*bye)?|good\s*bye|adi[oó]s|adios|hasta\s+luego|nos\s+vemos|see\s+(?:you|ya)|later|cu[ií]date|bai)$/iu;
+/** A volunteered "a nombre de X" / "soy X" / "me llamo X" must not be dropped for a filler. */
+function volunteeredTicketName(turns: Array<{ speaker: string; text: string }>): string | null {
+  let found: string | null = null;
+  for (const t of turns) {
+    if (t.speaker !== "caller") continue;
+    const text = String(t.text || "");
+    for (const m of text.matchAll(/\b(?:a|al)\s+nombre\s+de\s+(\p{Lu}[\p{L}'-]+)/gu)) {
+      if (!isBlockedAnswerName(m[1]) && !NOT_NAMES.test(m[1])) found = cleanFirstName(m[1]) || m[1];
+    }
+    for (const m of text.matchAll(/\b(?:soy|me\s+llamo|mi\s+nombre\s+es)\s+(\p{Lu}[\p{L}'-]+)/gu)) {
+      if (!isBlockedAnswerName(m[1]) && !NOT_NAMES.test(m[1])) found = cleanFirstName(m[1]) || m[1];
+    }
+  }
+  return found;
+}
+/** "a nombre de X" / "al nombre de X" / "soy X" / "me llamo X" for a real given name that is also an everyday word. */
+function volunteeredEverydayGiven(turns: Array<{ speaker: string; text: string }>): string | null {
+  let found: string | null = null;
+  for (const t of turns) {
+    if (t.speaker !== "caller") continue;
+    for (const m of String(t.text || "").matchAll(/\b(?:soy|me\s+llamo|mi\s+nombre\s+es|a\s+nombre\s+de|al\s+nombre\s+de)\s+(Rosa|Dulce|Reina|Domingo|Margarita)\b/giu)) {
+      if (EVERYDAY_GIVEN.test(m[1])) found = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase();
+    }
+  }
+  return found;
+}
+/** Staff offers a name ("¿Eres tú, verdad, X?" / "Es para X, ¿verdad?") and the caller agrees.
+ *  A reply particle in that answer must not replace the offered name. */
+function confirmedOfferedName(turns: Array<{ speaker: "caller" | "staff"; text: string }>): string | null {
+  for (let i = 0; i < turns.length; i++) {
+    if (turns[i].speaker !== "staff") continue;
+    const text = String(turns[i].text || "");
+    const m = text.match(/\beres\s+t[uú]\s*,?\s*verdad\s*,?\s*(\p{Lu}[\p{L}'-]+)/iu)
+      || text.match(/\bes\s+para\s+(\p{Lu}[\p{L}'-]+)\b[^?]{0,40}\bverdad\b/iu);
+    if (!m || isBlockedAnswerName(m[1]) || NOT_NAMES.test(m[1])) continue;
+    const next = turns.slice(i + 1).find((t) => t.speaker === "caller");
+    if (!next) continue;
+    const answer = String(next.text || "").trim();
+    if (!/^(?:s[ií]|claro|ok(?:ay)?|pero|pues|aj[aá]|yes|yeah)\b/iu.test(answer)) continue;
+    if (/\b(?:no soy|no me llamo|otro)\b/iu.test(answer)) continue;
+    const volunteered = answer.match(/\b(?:soy|me\s+llamo|a\s+nombre\s+de|al\s+nombre\s+de)\s+(\p{Lu}[\p{L}'-]+)/u);
+    if (volunteered && foldName(volunteered[1]) !== foldName(m[1])) continue;
+    return cleanFirstName(m[1]) || m[1];
+  }
+  return null;
+}
+/** A staff diminutive (Pedrito) must not replace the name already used (Pedro) when the caller did not say the diminutive. */
+function withoutStaffDiminutive(name: string, turns: Array<{ speaker: string; text: string }>): string {
+  const first = String(name || "").trim().split(/\s+/)[0] || "";
+  const folded = foldName(first);
+  const m = folded.match(/^(.+?)(ito|ita)$/);
+  if (!m || m[1].length < 3) return name;
+  const saidByCaller = (word: string) => turns.some((t) => t.speaker === "caller" && new RegExp(`(?<![\\p{L}])${word}(?![\\p{L}])`, "iu").test(String(t.text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")));
+  if (saidByCaller(folded)) return name;
+  const stem = m[1];
+  for (const t of turns) {
+    for (const word of String(t.text || "").match(/\p{L}{3,}/gu) || []) {
+      const w = foldName(word);
+      if (w === folded) continue;
+      if (w === stem || w === `${stem}o` || w === `${stem}a` || w === `${stem}e`) {
+        const kept = cleanFirstName(word) || word;
+        return name.replace(first, kept);
+      }
+    }
+  }
+  return name;
+}
+/** "Hola, X" alone is a greeting, not the caller, unless they also volunteered that name. */
+function greetedOnly(name: string, turns: Array<{ speaker: string; text: string }>): boolean {
+  const first = foldName(String(name || "").split(/\s+/)[0] || "");
+  if (first.length < 2) return false;
+  const greet = new RegExp(`^\\s*(?:hola|hello|hi|hey)\\s*,?\\s+${first}\\b`, "iu");
+  const volunteer = new RegExp(`\\b(?:soy|me\\s+llamo|mi\\s+nombre\\s+es|habla|a\\s+nombre\\s+de|al\\s+nombre\\s+de|this\\s+is|i'?m|my\\s+name\\s+is)\\s+${first}\\b`, "iu");
+  const greeted = turns.some((t) => t.speaker === "caller" && greet.test(String(t.text || "")));
+  if (!greeted) return false;
+  return !turns.some((t) => t.speaker === "caller" && volunteer.test(String(t.text || "")));
+}
 export function nameFromTranscriptInfo(turns: Array<{ speaker: "caller" | "staff"; text: string }>): ReturnType<typeof nameFromTranscriptInfo0> {
-  const r = nameFromTranscriptInfoG(turns);
+  const given = volunteeredEverydayGiven(turns);
+  const ticket = volunteeredTicketName(turns);
+  const offered = confirmedOfferedName(turns);
+  let r = nameFromTranscriptInfoG(turns);
+  const group = r?.group;
+  if (r && (isBlockedAnswerName(r.name) || GOODBYE_NAME.test(String(r.name).split(/\s+/)[0].replace(/[.,!?¡¿]+/g, "")))) r = null;
+  if (!r && ticket) return { name: withoutStaffDiminutive(ticket, turns), thirdPerson: false, source: "volunteer", ...(group ? { group } : {}) };
+  if (r && greetedOnly(r.name, turns) && !given) r = null;
+  if (!r && given) return { name: given, thirdPerson: false, source: "volunteer" };
+  if (given && r && foldName(r.name.split(/\s+/)[0]) !== foldName(given)) {
+    if (isBlockedAnswerName(r.name) || r.source !== "staff-ask") return { name: given, thirdPerson: false, source: "volunteer" };
+  }
+  if (!r && offered) return { name: offered, thirdPerson: false, source: "staff-ask" };
+  if (r && offered && isBlockedAnswerName(r.name)) return { name: offered, thirdPerson: false, source: "staff-ask" };
   if (!r) return null;
   const first = String(r.name).split(/\s+/)[0].replace(/[.,!?¡¿]+/g, "");
-  if (GOODBYE_NAME.test(first)) return null;
+  if (GOODBYE_NAME.test(first) || isBlockedAnswerName(first)) return offered ? { name: offered, thirdPerson: false, source: "staff-ask" } : (given ? { name: given, thirdPerson: false, source: "volunteer" } : null);
   // doritas1: food words and close STT of them are not the saved name when the caller never self-identified.
-  if (isFoodNameBlocked(r.name, r.source, turns)) return null;
-  return r;
+  if (isFoodNameBlocked(r.name, r.source, turns)) return given ? { name: given, thirdPerson: false, source: "volunteer" } : null;
+  const kept = withoutStaffDiminutive(r.name, turns);
+  return kept === r.name ? r : { ...r, name: kept };
 }
 function nameFromTranscriptInfoG(turns: Array<{ speaker: "caller" | "staff"; text: string }>): ReturnType<typeof nameFromTranscriptInfo0> {
   const r = nameFromTranscriptInfoW(turns);
@@ -952,7 +1049,8 @@ function nameFromTranscriptInfoBase(turns: Array<{ speaker: "caller" | "staff"; 
     // Verb match case-insensitive; name token must be a real capitalized name (reject "Ah, es en")
     const seriaNombre = /\bser[ií]a\s+(?:el\s+)?nombre\s+(?:de\b|(?=\s+\p{Lu}))/iu.test(t.text)
       || /\b(?:el\s+)?nombre\s+ser[ií]a\b/iu.test(t.text)
-      || /^\s*[aA]\s+nombre\s+de\s+(?=\p{Lu})/u.test(t.text); // kevin1: bare "A nombre de Kevin" (after filler strip)
+      || /\bal\s+nombre\s+de\s+(?=\p{Lu})/u.test(t.text)
+      || /^\s*[aA]l?\s+nombre\s+de\s+(?=\p{Lu})/u.test(t.text); // kevin1: bare "A nombre de Kevin" (after filler strip)
     // English volunteer: "Yeah, it's Josh." / "I'm Josh" / "my name is Josh" (josh1 CAaaa9a2)
     // ca20b6c0: "puedo aportar una orden para Carlos" / "una orden para X" = pickup ticket name
     const ordenPara = /\b(?:una?\s+)?(?:[oó]rden|pedido)\s+para\b/iu.test(t.text);

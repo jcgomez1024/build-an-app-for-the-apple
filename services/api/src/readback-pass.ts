@@ -451,15 +451,41 @@ const TORTA_ID = "sq-torta-4GNTTE";
 const QT_MEAT: Array<[RegExp, string]> = [[/^(?:bistec|asada|steak)$/iu, "Bistec / Steak"], [/^chorizo$/iu, "Chorizo / Mexican Sausage"], [/^pollo|chicken$/iu, "Pollo / Chicken"],
   [/^(?:al\s*)?pastor$/iu, "Alpastor / Roasted Pork"], [/^carnitas$/iu, "Carnitas / Pulled Pork"], [/^buche$/iu, "Buche / Pork Stomach"], [/^tripas?$/iu, "Tripa / Beef Tripe"],
   [/^lengua$/iu, "Lengua / Beef Tongue"], [/^cabeza$/iu, "Cabeza / Beef Head"], [/^prensado$/iu, "Prensado / Spicy Pork"], [/^milanesa$/iu, "Milanesa / Breaded Steak"]];
+const QTO_MODS = (meat: string) => [{ step: "(A) Torta Options", option: "(QTO) Queso Torta (+$0.50)" }, { step: "(B) Q Carnes / Meats", option: meat }];
+const isPlainTorta = (l: any) => String(l.itemId).startsWith("sq-torta-") && !(l.modifiers || []).some((x: any) => /QTO/.test(String(x.option)));
+const isQuesoTorta = (l: any, meat: string) => String(l.itemId).startsWith("sq-torta-") && (l.modifiers || []).some((x: any) => /QTO/.test(String(x.option))) && (l.modifiers || []).some((x: any) => String(x.option) === meat);
+/** "quesitorta" / "que si torta" is a queso torta. It must not stay a plain torta and must not be left off. */
 export function applyQuesoTortaSpoken(cart: any[], turns: T): void {
-  for (const t of turns) {
+  const add = (qty: number, meat: string) => {
+    if (cart.some((l) => isQuesoTorta(l, meat))) return;
+    const plain = cart.find((l) => isPlainTorta(l) && (l.modifiers || []).some((x: any) => String(x.option) === meat));
+    if (plain) {
+      plain.modifiers = QTO_MODS(meat);
+      if ((Number(plain.quantity) || 1) < qty) plain.quantity = qty;
+      return;
+    }
+    // A torta already on the cart is not a second queso torta.
+    if (cart.some((l) => String(l.itemId || "").startsWith("sq-torta-"))) return;
+    cart.push({ itemId: TORTA_ID, quantity: qty, modifiers: QTO_MODS(meat) });
+  };
+  for (let i = 0; i < turns.length; i++) {
+    const t = turns[i];
     if (t.speaker !== "caller") continue;
     for (const m of t.text.matchAll(/\b(\d{1,2}|un[oa]?|dos|tres|cuatro)?\s*(?:quesitort[ao]s?|quesitot[ao]s?|queso\s*tortas?)\s+de\s+(al\s+pastor|\p{L}+)/giu)) {
       const meat = QT_MEAT.find(([re]) => re.test(m[2]))?.[1]; if (!meat) continue;
-      const has = cart.some((l) => String(l.itemId).startsWith("sq-torta-") && (l.modifiers || []).some((x: any) => /QTO/.test(String(x.option))) && (l.modifiers || []).some((x: any) => String(x.option) === meat));
-      if (has) continue;
-      cart.push({ itemId: TORTA_ID, quantity: m[1] ? vn(m[1]) || 1 : 1, modifiers: [{ step: "(A) Torta Options", option: "(QTO) Queso Torta (+$0.50)" }, { step: "(B) Q Carnes / Meats", option: meat }] });
+      add(m[1] ? vn(m[1]) || 1 : 1, meat);
     }
+    if (!/\bque\s+si\s+tortas?\b|\bquesitort[ao]s?\b|\bqueso\s*tortas?\b/iu.test(t.text)) continue;
+    const meatWord = (t.text.match(/\btortas?\s+de\s+(al\s+pastor|\p{L}+)/iu) || [])[1];
+    const meat = meatWord ? QT_MEAT.find(([re]) => re.test(meatWord))?.[1] : undefined;
+    if (!meat) continue;
+    let qty = vn((t.text.match(/\b(\d{1,2}|un[oa]?|dos|tres|cuatro|cinco|seis)\s+tortas?\b/iu) || [])[1] || "") || 0;
+    if (!qty) {
+      const ask = turns.slice(i + 1).find((row) => row.speaker === "staff" && /\bquesitort/iu.test(row.text));
+      const answer = ask ? turns.slice(turns.indexOf(ask) + 1).find((row) => row.speaker === "caller") : undefined;
+      qty = vn((String(answer?.text || "").match(/\b(\d{1,2}|un[oa]?|dos|tres|cuatro|cinco|seis)\b/iu) || [])[1] || "") || 1;
+    }
+    add(qty, meat);
   }
 }
 
@@ -488,7 +514,9 @@ function meatDishes(turns: T, meat: RegExp): Set<string> {
 }
 export function applyEnchiladaOrder(cart: any[], turns: T): void {
   const callerT = turns.filter((t) => t.speaker === "caller");
-  const ordered = callerT.find((t) => /\benchiladas?\b/iu.test(t.text) && /\b(?:orden(?:es)?|prepar\w*|quiero|me\s+(?:da|das|pones?|puedes)|dame|\d+|un[ao]?|dos|tres)\b/iu.test(t.text));
+  const asked = callerT.find((t) => /\benchiladas?\b/iu.test(t.text));
+  const laterOrden = asked ? callerT.find((t) => /\b(?:una?\s+)?[oó]rden(?:es)?\s+de\b/iu.test(t.text) && !/[?¿]/.test(t.text) && /\b(?:queso|pollo|papa|frijol|prensado)\b/iu.test(t.text)) : undefined;
+  const ordered = callerT.find((t) => /\benchiladas?\b/iu.test(t.text) && /\b(?:orden(?:es)?|prepar\w*|quiero|me\s+(?:da|das|pones?|puedes)|dame|\d+|un[ao]?|dos|tres)\b/iu.test(t.text) && !/\b(?:tienen|tienes|hay|cuesta|precio)\b/iu.test(t.text)) || laterOrden;
   if (!ordered) return;
   if (turns.some((t) => t.speaker === "staff" && /\benchiladas?\b/iu.test(t.text) && /\b(?:hasta\s+ma[ñn]ana|no\s+(?:hay|tenemos|hicimos|hicieron)|se\s+acabaron)\b/iu.test(t.text))) return;
   const nOrd = Math.max(1, ...callerT.map((t) => t.text.match(/\b(\d|un[ao]?|dos|tres)\s+[oó]rden(?:es)?\s+de\s+enchiladas?\b/iu)).filter(Boolean).map((m) => vn(m![1])));
@@ -502,8 +530,12 @@ export function applyEnchiladaOrder(cart: any[], turns: T): void {
     const all = tx.match(/\b(?:las?|los?)\s+(?:seis|6|doce|12|todas?)\s+(?:de\s+)?(\p{L}+)/iu);
     if (all) { const f = EFILL.find(([re]) => re.test(all[1])); if (f) { mix = [[f[1], 6 * nOrd]]; break; } }
     const pairs = [...tx.matchAll(/\b(\d{1,2}|un[oa]?|dos|tres|cuatro|cinco|seis)\s+(?:de\s+)?(\p{L}+)/giu)];
-    const got: Array<[string, number]> = []; let ok = pairs.length > 0, sum = 0;
-    for (const p of pairs) { const f = EFILL.find(([re]) => re.test(p[2])); if (!f || gone.has(p[2].toLowerCase())) { ok = false; break; } got.push([f[1], vn(p[1])]); sum += vn(p[1]); }
+    const got: Array<[string, number]> = []; let ok = false, sum = 0;
+    for (const p of pairs) {
+      if (/^(?:orden(?:es)?|enchiladas?)$/iu.test(p[2])) continue;
+      const f = EFILL.find(([re]) => re.test(p[2])); if (!f || gone.has(p[2].toLowerCase())) { ok = false; got.length = 0; break; }
+      got.push([f[1], vn(p[1])]); sum += vn(p[1]); ok = true;
+    }
     if (ok && sum === 6 * nOrd && /\benchilad|\bde\s+(?:queso|papa|frijol|pollo|prensado)/iu.test(tx)) mix = got;
   }
   const ex = cart.find((l) => l.itemId === ENCH_ID);

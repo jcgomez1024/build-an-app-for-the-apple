@@ -25,6 +25,7 @@ import { dropUncancelledRemoves, retainSpokenOrder } from "./retain-spoken.js";
 import { applySecondGroups } from "./second-groups.js";
 import { applyCarryover } from "./carryover.js";
 import { applyShadowDecisions } from "./approved-decisions.js";
+import { applyCaptureMustNot } from "./capture-must-not.js";
 import { applyCorrections, correctionHolds } from "./corrections.js";
 import { applyIntentCart, recordAppliedRequest, reconcileCountedRequests, resolveConversationIntent } from "./conversation-intent.js";
 import { flagUnresolvedRequired, orderValidation } from "./offline-evidence.js";
@@ -466,6 +467,8 @@ export function isQuestionOnlyCall(turns: Array<{ speaker: string; text: string 
   const caller = turns.filter((t) => t.speaker === "caller").map((t) => t.text);
   if (!caller.length) return false;
   if (caller.some((t) => ASKS_TO_ORDER2.test(t)) || turns.some((t) => t.speaker === "staff" && STAFF_TOOK_ORDER.test(t.text))) return false;
+  // A later "una orden de X" is an order. An availability or price question must not swallow it.
+  if (caller.some((t) => /\b(?:una?\s+)?[oó]rden(?:es)?\s+de\s+\p{L}/iu.test(t) && !/[?¿]/.test(t) && !/\b(?:tienen|tienes|hay|cuesta|precio|cu[aá]nto)\b/iu.test(t))) return false;
   const all = caller.join(" ");
   return !caller.some((t) => ASKS_TO_ORDER.test(t)) && INFO_Q.test(all) && /\?|^\s*(?:are|is|do|does|can|what|which|how|tienen|es|son|lleva|hay)\b/imu.test(all);
 }
@@ -8099,6 +8102,8 @@ export async function shadowOrderFromTurns(turns: CallTurn[], run: ShadowTurn) {
   if (Array.isArray(menuEnd) && applyCarryover(cart as any[], origTurns as any, menuEnd as any[], blocked))
     steps.push({ source: "end-carryover", heard: "kept each dish's style and meat" });
   const decided = applyShadowDecisions(cart as any[], origTurns as any, Array.isArray(menuEnd) ? menuEnd as any[] : []);
+  if (Array.isArray(menuEnd) && applyCaptureMustNot(cart as any[], origTurns as any, menuEnd as any[]))
+    steps.push({ source: "end-capture-must-not", heard: "kept the spoken item, variation, and count" });
   if (decided.review && !(steps as any).reviewReason) (steps as any).reviewReason = decided.review;
   const reviewReason = (steps as any).reviewReason || null;
   const validation = reviewReason ? "unresolved" : orderValidation(cart as any[]);
