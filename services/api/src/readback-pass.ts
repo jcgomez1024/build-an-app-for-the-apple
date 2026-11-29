@@ -464,13 +464,11 @@ export function applyQuesoTortaSpoken(cart: any[], turns: T): void {
       if ((Number(plain.quantity) || 1) < qty) plain.quantity = qty;
       return;
     }
-    // A torta already on the cart is not a second queso torta.
-    if (cart.some((l) => String(l.itemId || "").startsWith("sq-torta-"))) return;
     cart.push({ itemId: TORTA_ID, quantity: qty, modifiers: QTO_MODS(meat) });
   };
   for (let i = 0; i < turns.length; i++) {
     const t = turns[i];
-    if (t.speaker !== "caller") continue;
+    if (t.speaker !== "caller" || (/\b(?:tienen|tienes|tiene|hacen|hace|cuesta|cuestan|cu[aá]nto|precio|hay)\b/iu.test(t.text) && /[?¿]/.test(t.text))) continue;
     for (const m of t.text.matchAll(/\b(\d{1,2}|un[oa]?|dos|tres|cuatro)?\s*(?:quesitort[ao]s?|quesitot[ao]s?|queso\s*tortas?)\s+de\s+(al\s+pastor|\p{L}+)/giu)) {
       const meat = QT_MEAT.find(([re]) => re.test(m[2]))?.[1]; if (!meat) continue;
       add(m[1] ? vn(m[1]) || 1 : 1, meat);
@@ -514,9 +512,7 @@ function meatDishes(turns: T, meat: RegExp): Set<string> {
 }
 export function applyEnchiladaOrder(cart: any[], turns: T): void {
   const callerT = turns.filter((t) => t.speaker === "caller");
-  const asked = callerT.find((t) => /\benchiladas?\b/iu.test(t.text));
-  const laterOrden = asked ? callerT.find((t) => /\b(?:una?\s+)?[oó]rden(?:es)?\s+de\b/iu.test(t.text) && !/[?¿]/.test(t.text) && /\b(?:queso|pollo|papa|frijol|prensado)\b/iu.test(t.text)) : undefined;
-  const ordered = callerT.find((t) => /\benchiladas?\b/iu.test(t.text) && /\b(?:orden(?:es)?|prepar\w*|quiero|me\s+(?:da|das|pones?|puedes)|dame|\d+|un[ao]?|dos|tres)\b/iu.test(t.text) && !/\b(?:tienen|tienes|hay|cuesta|precio)\b/iu.test(t.text)) || laterOrden;
+  const ordered = callerT.find((t) => /\benchiladas?\b/iu.test(t.text) && /\b(?:orden(?:es)?|prepar\w*|quiero|me\s+(?:da|das|pones?|puedes)|dame|\d+|un[ao]?|dos|tres)\b/iu.test(t.text) && !(/\b(?:tienen|tienes|tiene|hacen|hace|hay|cuesta|precio|cu[aá]nto)\b/iu.test(t.text) && /[?¿]/.test(t.text)));
   if (!ordered) return;
   if (turns.some((t) => t.speaker === "staff" && /\benchiladas?\b/iu.test(t.text) && /\b(?:hasta\s+ma[ñn]ana|no\s+(?:hay|tenemos|hicimos|hicieron)|se\s+acabaron)\b/iu.test(t.text))) return;
   const nOrd = Math.max(1, ...callerT.map((t) => t.text.match(/\b(\d|un[ao]?|dos|tres)\s+[oó]rden(?:es)?\s+de\s+enchiladas?\b/iu)).filter(Boolean).map((m) => vn(m![1])));

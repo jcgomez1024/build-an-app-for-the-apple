@@ -3952,13 +3952,15 @@ export function applyMenudoPata(cart: any[], turns: Turn[]): boolean {
       if (next && callerAgreed(String(next.text))) staffConfirmed = true;
     }
   }
-  if ((saidCon || staffConfirmed) && !saidSin) {
-    const like = men.find((l) => l.itemId === MEN_REG) || men[0];
-    const qty = like ? (Number(like.quantity) || 1) : (numOf((callerBlob.match(new RegExp(`\\b(${NUMW})\\s+menudos?\\b`)) || [])[1] || "") || 1);
+  const conPataTurns = turns.filter((t) => t.speaker === "caller" && /\bcon\s+patas?\b/iu.test(String(t.text)));
+  const conPataWasAQuestion = conPataTurns.length > 0 && conPataTurns.every((t) => /[?¿]/.test(String(t.text)) || /\b(?:tienen|tienes|tiene|hacen|cuesta|cu[aá]nto)\b/iu.test(String(t.text)));
+  if ((saidCon || staffConfirmed) && !saidSin && !conPataWasAQuestion) {
+    const like = men.find((l) => l.itemId === MEN_REG);
     const alreadyPata = cart.some((l) => /con-pata|con_pata/i.test(String(l.itemId || "")));
-    if (!alreadyPata) {
-      if (like && like.itemId === MEN_REG) { const at = cart.indexOf(like); cart[at] = menLine(true, qty, like); return true; }
-      if (!men.length && !cart.some((l) => /menudo/i.test(String(l.itemId || "")))) { cart.push(menLine(true, qty)); return true; }
+    if (like && !alreadyPata) {
+      const at = cart.indexOf(like);
+      cart[at] = menLine(true, Number(like.quantity) || 1, like);
+      return true;
     }
   }
   if (!men.length) return false;
