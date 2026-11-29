@@ -460,10 +460,7 @@ function orderWords(): Set<string> {
 }
 function isOrderWord(word: string): boolean {
   const token = foldName(String(word || "")).replace(/[^a-z0-9]/g, "");
-  if (token.length < 3) return false;
-  if (orderWords().has(token)) return true;
-  // Agua and fruit flavors. A bare answer of one of these is an order word even when the menu row is missing.
-  return /^(?:horchata|jamaica|tamarindo|fresa|mango|guayaba|sandia|melon|pina|limon|naranja|mandarina|papaya|coco|avena|pepino|mamey|guanabana|maracuya|durazno|manzana|uva|ciruela|platano|guava|strawberry|pineapple|tamarind|lime|orange)$/.test(token);
+  return token.length >= 3 && orderWords().has(token);
 }
 /** A menu item, brand, or flavor said where a name would go. A volunteered "soy / me llamo / a nombre de" stays. */
 function isProductName(name: string, turns?: Array<{ speaker: string; text: string }>): boolean {
@@ -826,24 +823,10 @@ function nameAfterLead(turns: Array<{ speaker: string; text: string }>): { prefa
     if (t.speaker !== "caller") continue;
     const text = String(t.text || "").trim();
     const comma = text.match(/^\s*(\p{L}{2,})\s*,\s*(\p{Lu}[\p{L}'-]{2,})\s*[.!?]*\s*$/u);
-    if (!comma || NOT_NAME.test(comma[2]) || isOrderWord(comma[2])) continue;
+    if (!comma || NOT_NAMES.test(comma[2]) || NOT_NAME.test(comma[2]) || isOrderWord(comma[2])) continue;
     const greet = GREET_WORD.test(comma[1]) || NOT_NAMES.test(comma[1]) || NOT_NAME.test(comma[1]) || NAME_FILLER.test(comma[1]);
     if (!staffAskedName(turns, i) || !greet) continue;
-    if (NOT_NAMES.test(comma[2]) && NOT_NAME.test(comma[2])) continue;
     return { preface: comma[1], name: cleanFirstName(comma[2]) || comma[2] };
-  }
-  return null;
-}
-/** "Reina." after the name ask is the caller. The same word as a vocative, with no ask, is not. */
-function addressWordAnswer(turns: Array<{ speaker: string; text: string }>): string | null {
-  for (let i = 0; i < turns.length; i++) {
-    if (turns[i].speaker !== "staff" || !NAME_ASK_CUE.test(String(turns[i].text || ""))) continue;
-    const next = turns.slice(i + 1).find((t) => t.speaker === "caller");
-    if (!next) continue;
-    const m = String(next.text || "").trim().match(/^\s*(\p{Lu}[\p{L}'-]{2,})\s*[.!?]*$/u);
-    if (!m || NOT_NAME.test(m[1]) || NAME_FILLER.test(m[1]) || isOrderWord(m[1]) || GOODBYE_NAME.test(m[1]) || /^(?:disculp|perd[oó]n|permiso)/iu.test(m[1])) continue;
-    if (!NOT_NAMES.test(m[1])) continue;
-    return cleanFirstName(m[1]) || m[1];
   }
   return null;
 }
@@ -899,28 +882,31 @@ function greetedOnly(name: string, turns: Array<{ speaker: string; text: string 
   if (turns.some((t) => t.speaker === "caller" && volunteer.test(String(t.text || "")))) return false;
   return !turns.some((t, i) => t.speaker === "caller" && greet.test(String(t.text || "")) && staffAskedName(turns, i));
 }
+function dropLeadingFiller(name: string): string {
+  const parts = String(name || "").trim().split(/\s+/);
+  if (parts.length > 1 && /^(?:pero|pues|ves|vea|mira|oye|oiga|diga|dime)$/iu.test(parts[0])) return parts.slice(1).join(" ");
+  return name;
+}
 export function nameFromTranscriptInfo(turns: Array<{ speaker: "caller" | "staff"; text: string }>): ReturnType<typeof nameFromTranscriptInfo0> {
   const ticket = volunteeredTicketName(turns);
   const lead = nameAfterLead(turns);
   const offered = confirmedOfferedName(turns);
-  const addressed = addressWordAnswer(turns);
   let r = nameFromTranscriptInfoG(turns);
   const group = r?.group;
   if (r && GOODBYE_NAME.test(String(r.name).split(/\s+/)[0].replace(/[.,!?¡¿]+/g, ""))) r = null;
   if (lead && !isProductName(lead.name, turns) && (!r || foldName(r.name.split(/\s+/)[0]) === foldName(lead.preface))) {
-    return { name: lead.name, thirdPerson: false, source: "volunteer", ...(group ? { group } : {}) };
+    return { name: dropLeadingFiller(lead.name), thirdPerson: false, source: "volunteer", ...(group ? { group } : {}) };
   }
-  if (!r && ticket) return { name: withoutStaffDiminutive(ticket, turns), thirdPerson: false, source: "volunteer", ...(group ? { group } : {}) };
+  if (!r && ticket) return { name: dropLeadingFiller(withoutStaffDiminutive(ticket, turns)), thirdPerson: false, source: "volunteer", ...(group ? { group } : {}) };
   if (r && greetedOnly(r.name, turns)) r = null;
   if (r && isProductName(r.name, turns)) r = null;
   if (!r && offered && !isProductName(offered, turns)) return { name: offered, thirdPerson: false, source: "staff-ask" };
-  if (!r && addressed) return { name: addressed, thirdPerson: false, source: "staff-ask" };
   if (!r) return null;
   const first = String(r.name).split(/\s+/)[0].replace(/[.,!?¡¿]+/g, "");
   if (GOODBYE_NAME.test(first)) return offered && !isProductName(offered, turns) ? { name: offered, thirdPerson: false, source: "staff-ask" } : (ticket ? { name: ticket, thirdPerson: false, source: "volunteer" } : null);
   // doritas1: food words and close STT of them are not the saved name when the caller never self-identified.
-  if (isFoodNameBlocked(r.name, r.source, turns) || isProductName(r.name, turns)) return ticket ? { name: ticket, thirdPerson: false, source: "volunteer" } : null;
-  const kept = withoutStaffDiminutive(r.name, turns);
+  if (isFoodNameBlocked(r.name, r.source, turns) || isProductName(r.name, turns)) return ticket ? { name: dropLeadingFiller(ticket), thirdPerson: false, source: "volunteer" } : null;
+  const kept = dropLeadingFiller(withoutStaffDiminutive(r.name, turns));
   return kept === r.name ? r : { ...r, name: kept };
 }
 function nameFromTranscriptInfoG(turns: Array<{ speaker: "caller" | "staff"; text: string }>): ReturnType<typeof nameFromTranscriptInfo0> {

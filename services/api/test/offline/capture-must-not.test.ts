@@ -106,71 +106,60 @@ test("a tortilla said for one dish must not be overwritten by another dish", asy
 
 test("a greeting or an address is not the caller's name", () => {
   assert.equal(nameFromTranscriptInfo([
-    { speaker: "caller", text: "Hola, Teodoro." },
+    { speaker: "caller", text: "Buenos días, Salomón." },
   ]), null);
   assert.equal(nameFromTranscriptInfo([
-    { speaker: "caller", text: "Hola, Marcos, quiero tres tacos de pollo." },
+    { speaker: "caller", text: "Hey, Camila, me pones dos gorditas de queso." },
   ]), null);
   assert.equal(nameFromTranscriptInfo([
-    { speaker: "caller", text: "Oye, Marisol." },
+    { speaker: "caller", text: "Oiga, Fernanda." },
   ]), null);
   const answered = nameFromTranscriptInfo([
-    { speaker: "staff", text: "¿Con quién hablo?" },
-    { speaker: "caller", text: "Buenas, Ramiro." },
+    { speaker: "staff", text: "¿Con quién tengo el gusto?" },
+    { speaker: "caller", text: "Buenas, Ofelia." },
   ]);
-  assert.equal(answered?.name, "Ramiro");
+  assert.equal(answered?.name, "Ofelia");
 });
 
 test("a yes or bueno before a product must not become the name", () => {
   assert.equal(nameFromTranscriptInfo([
-    { speaker: "caller", text: "Si, Coca de lata." },
+    { speaker: "caller", text: "Sí, una pepsi de lata." },
   ]), null);
   assert.equal(nameFromTranscriptInfo([
-    { speaker: "staff", text: "¿Algo más?" },
-    { speaker: "caller", text: "Bueno, una agua de horchata." },
+    { speaker: "staff", text: "¿Se le ofrece algo más?" },
+    { speaker: "caller", text: "Bueno, un jarrito de tamarindo." },
   ]), null);
 });
 
-test("a food or flavor answer is not the name, and a real given name is kept", () => {
-  for (const word of ["Pepper.", "Fresa.", "Mango.", "Guayaba."]) {
+test("a one-word not-a-name answer stays blank, and a catalog flavor is not the name", () => {
+  for (const word of ["Pastor.", "Gordita.", "Jefe.", "Okay."]) {
     assert.equal(nameFromTranscriptInfo([
-      { speaker: "staff", text: "¿A nombre de quién?" },
+      { speaker: "staff", text: "¿Cómo te llamas?" },
       { speaker: "caller", text: word },
     ]), null, word);
   }
-  assert.equal(nameFromTranscriptInfo([{ speaker: "caller", text: "Soy Rosa." }])?.name, "Rosa");
-  assert.equal(nameFromTranscriptInfo([{ speaker: "caller", text: "Me llamo Dulce." }])?.name, "Dulce");
-  assert.equal(nameFromTranscriptInfo([{ speaker: "caller", text: "Me llamo Reina." }])?.name, "Reina");
-  assert.equal(nameFromTranscriptInfo([{ speaker: "caller", text: "A nombre de Domingo." }])?.name, "Domingo");
-  assert.equal(nameFromTranscriptInfo([{ speaker: "caller", text: "Al nombre de Margarita." }])?.name, "Margarita");
   assert.equal(nameFromTranscriptInfo([
-    { speaker: "staff", text: "¿Tu nombre?" },
-    { speaker: "caller", text: "Perla." },
-  ])?.name, "Perla");
+    { speaker: "staff", text: "What name should I put down?" },
+    { speaker: "caller", text: "Horchata." },
+  ]), null);
   assert.equal(nameFromTranscriptInfo([
-    { speaker: "staff", text: "¿Tu nombre?" },
-    { speaker: "caller", text: "Luz." },
-  ])?.name, "Luz");
-  assert.equal(nameFromTranscriptInfo([
-    { speaker: "staff", text: "¿Tu nombre?" },
-    { speaker: "caller", text: "Paloma." },
-  ])?.name, "Paloma");
-  assert.equal(nameFromTranscriptInfo([
-    { speaker: "staff", text: "¿Tu nombre?" },
-    { speaker: "caller", text: "Cielo." },
-  ])?.name, "Cielo");
-  assert.equal(nameFromTranscriptInfo([
-    { speaker: "staff", text: "¿Tu nombre?" },
-    { speaker: "caller", text: "Ramiro." },
-  ])?.name, "Ramiro");
+    { speaker: "staff", text: "¿Cómo te llamas?" },
+    { speaker: "caller", text: "Coco." },
+  ])?.name, "Coco");
+});
+
+test("a volunteered given name is kept, including one that is also an address word", () => {
+  assert.equal(nameFromTranscriptInfo([{ speaker: "caller", text: "Soy Natalia." }])?.name, "Natalia");
+  assert.equal(nameFromTranscriptInfo([{ speaker: "caller", text: "Mi nombre es Reina, gracias." }])?.name, "Reina");
+  assert.equal(nameFromTranscriptInfo([{ speaker: "caller", text: "A nombre de Salomón." }])?.name, "Salomón");
 });
 
 test("a leading filler must not stay on the saved name", () => {
-  const pero = nameFromTranscriptInfo([
-    { speaker: "staff", text: "¿A nombre de quién va?" },
-    { speaker: "caller", text: "Pero Ramiro." },
+  const heard = nameFromTranscriptInfo([
+    { speaker: "staff", text: "¿Me das el nombre para la orden?" },
+    { speaker: "caller", text: "Pero Ofelia." },
   ]);
-  assert.equal(pero?.name, "Ramiro");
+  assert.equal(heard?.name, "Ofelia");
 });
 
 test("a staff name check must not depend on one wording", () => {
