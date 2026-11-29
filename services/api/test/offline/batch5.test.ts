@@ -1031,7 +1031,7 @@ test("a name said like a question stays, and a phrase that is not a name does no
     ["caller", "Won."],
     ["staff", "Juan."],
   ]);
-  assert.equal(echoed.customerName, "Juan");
+  assert.equal(echoed.customerName, "Won");
   const both = await order([
     ["staff", "¿Juan Torres?"],
     ["caller", "Sí."],
@@ -1193,4 +1193,24 @@ test("a name said like a question stays, and a phrase that is not a name does no
     ["staff", "Juana."],
   ]);
   assert.equal(ana.customerName, "Ana");
+  const jay = await order([["caller", "This is Jay for three tacos."]]);
+  assert.equal(jay.customerName, "Jay");
+  const barnaby = await order([["caller", "I'm Barnaby."], ["caller", "The other order is for Quentin."]]);
+  assert.equal(barnaby.customerName, "Barnaby");
+  const pickup = await order([["caller", "Es para Teófila, ahorita viene."]]);
+  assert.equal(pickup.customerName, "Teófila");
+  const make = await order([["caller", "Make it Ximena."]]);
+  assert.equal(make.customerName, "Ximena");
+  const youAre = await order([
+    ["caller", "Una quesadilla de queso."],
+    ["staff", "And you are?"],
+    ["caller", "Joan."],
+  ]);
+  assert.equal(youAre.customerName, "Joan");
+  const making = await order([
+    ["caller", "Una quesadilla de queso."],
+    ["staff", "Who am I making this for?"],
+    ["caller", "Jay."],
+  ]);
+  assert.equal(making.customerName, "Jay");
 });

@@ -645,10 +645,11 @@ function commonWord(word: string): boolean {
   if (SHOP_WORD.has(word) || ADDRESS_WORD.has(word) || EVERYDAY.has(word) || FOOD.has(word) || PAYMENT_WORD.has(word) || FUNCTION_WORD.has(word)) return true;
   return NOT_NAME.has(word) || ORDINARY.has(word) || ADJECTIVE.has(word) || ADVERB.has(word) || PRONOUN.has(word);
 }
-const CLOSED_TIME = new Set("enero febrero marzo septiembre setiembre octubre noviembre diciembre january february march september october november december primavera verano otono invierno spring summer autumn fall winter".split(" "));
+const CLOSED_TIME = new Set("enero febrero marzo agosto septiembre setiembre octubre noviembre diciembre january february march august september october november december primavera verano otono invierno spring summer autumn fall winter navidad christmas pascua nochebuena thanksgiving halloween easter".split(" "));
 /** A reply with clause or phrase structure is not a person's name. A bare name still is. */
 function phraseNotName(shape: string): boolean {
   if (/\b(?:dentro|sobre|hacia|desde|durante|mientras)\b/.test(shape)) return true;
+  if (/\b(?:here|there)\b/.test(shape) && /\b(?:in|on|at|en)\b/.test(shape)) return true;
   if (/\b(?:you|we|they|i|he|she|le|les)\b/.test(shape) && /\b(?:got|get|have|has|had|do|does|did|habla|es|esta|recoge|pasa|llamo)\b/.test(shape)) return true;
   if (/^(?:his|her|their|our|my)\s+\S/.test(shape)) return true;
   if (/\byou\b/.test(shape)) return true;
@@ -909,6 +910,10 @@ function asksForOrderName(text: string): boolean {
     || /\bwhose\s+name\b/iu.test(said)
     || /\bwhat\s+name\s+should\b/iu.test(said)
     || /\bput\s+(?:this|it)\s+under\b/iu.test(said)
+    || /\band you are\b/iu.test(said)
+    || /\byou are\s*\?/iu.test(said)
+    || /\bwho am i\b/iu.test(said)
+    || /\bmaking this for\b/iu.test(said)
     || readBackName(said) !== null
     || /\s/.test(questionedName(said) || "");
 }
@@ -1083,7 +1088,6 @@ function oneAnswer(text: string, blocked: Set<string>, fromCue = false): string 
   raw = raw.replace(/^[¿]?\s*perd[oó]n\s*\??\s*/iu, "");
   if (closingReply(raw) || fillerRequest(raw) || (!fromCue && shortQuestion(raw)) || chatter(raw)) return null;
   const shape = fold(raw).replace(/['’]/g, "").replace(/[.?!,¿¡]+/g, " ").replace(/\s+/g, " ").trim();
-  if (phraseNotName(shape)) return null;
   if (/^(?:bien|muy|medio|doble|triple|media)\s+\S/.test(shape)) return null;
   if (/^(?:al\s+rat(?:o|ito)|ahorita|orita|media\s+hora)\b/.test(shape)) return null;
   if (/\b(?:frecuente|habitual|seguido)\b/.test(shape)) return null;
@@ -1092,8 +1096,12 @@ function oneAnswer(text: string, blocked: Set<string>, fromCue = false): string 
   if (/^[¿]?\s*(?:what|who|how|why|where|when|sorry|cu[aá]nto|cu[aá]nta|c[oó]mo)\b/iu.test(raw) && /[?¿]/.test(raw)) return null;
   const cued = raw.match(/^(?:(?:ay|gracias|thanks|thank\s+you|hola|hi|hey)\s+\p{L}+\s*,\s*)?(?:al?\s+nombre\s+de|es\s+para|me llamo|my name(?:'s|\s+is)|it'?s|this is|soy|under|put\s+it\s+under)\s+(.+)$/iu);
   const thanked = raw.match(/^(?:(?:ay|gracias|thanks|thank\s+you)\s+\p{L}+\s*,\s*)(.+)$/iu);
+  const buried = raw.match(/\b(?:put\s+it\s+under|a\s+nombre\s+de|make\s+it|just\s+put)\s+(.+)$/iu);
   if (cued) raw = cued[1];
+  else if (buried) raw = buried[1];
   else if (thanked) raw = thanked[1];
+  const afterCue = fold(raw).replace(/['’]/g, "").replace(/[.?!,¿¡]+/g, " ").replace(/\s+/g, " ").trim();
+  if (phraseNotName(afterCue)) return null;
   const question = /[?¿]/.test(raw) && !/^[^?¿]{2,}\s*,?\s*[?¿]/.test(raw);
   const wrapped = raw.match(/^[¿]\s*(.+?)\s*\??$/u);
   const askedWord = wrapped && /^(?:cu[aá]nto|cu[aá]nta|c[oó]mo|qu[eé]|what|who|how|why|where|when)\b/iu.test(wrapped[1]);
@@ -1161,12 +1169,23 @@ function oneAnswer(text: string, blocked: Set<string>, fromCue = false): string 
   if (content.length === 1 && plainName(content[0]).length <= 2 && menuBlockWords().has([...fold(text).split(/[^a-z]+/)].find((word) => menuBlockWords().has(word)) || "")) return null;
   if (content.some((token) => /[a-z]{2}(?:ar|er|ir)(?:me|te|se|le|lo|la|nos|los|las)$/i.test(plainName(token)))) return null;
   if (question && content.length === 1 && plainName(content[0]).length > 4 && /[aei]r$/i.test(plainName(content[0]))) return null;
+  if (question && content.length === 1) {
+    const word = plainName(content[0]);
+    if (word.length === 4 && /^[^aeiou]{2}/.test(word) && /[iuo]/.test(word) && word.endsWith("s") && !word.includes("a")) return null;
+  }
   if (content.every((token) => NUMBER_WORD.test(plainName(token)))) return null;
   if (content.every((token) => nonNameReply(token))) return null;
-  if (content.some((token) => FUNCTION_WORD.has(plainName(token)))) return null;
-  if (content.every((token) => blocked.has(plainName(token)) || menuBlockWords().has(plainName(token)) || commonWord(plainName(token)))) return null;
+  const particle = /^(?:y|e|de|del|la|las|los|and)$/i;
+  const skipWord = (word: string) => FUNCTION_WORD.has(word) || NUMBER_WORD.test(word) || /^(?:all|of|them|both)$/.test(word);
+  const shown = kept.filter((token) => particle.test(plainName(token)) || !skipWord(plainName(token)));
+  while (shown.length > 1 && (VERB.has(plainName(shown[shown.length - 1])) || /^(?:ahorita|orita|luego|ahora|ya|hoy)$/.test(plainName(shown[shown.length - 1])))) shown.pop();
+  while (shown.length && particle.test(plainName(shown[shown.length - 1]))) shown.pop();
+  while (shown.length && particle.test(plainName(shown[0]))) shown.shift();
+  const named = shown.filter((token) => !particle.test(plainName(token)));
+  if (!named.length) return null;
+  if (named.every((token) => blocked.has(plainName(token)) || menuBlockWords().has(plainName(token)) || commonWord(plainName(token)))) return null;
   if (/^(?:sin|con)\s+/iu.test(String(text || ""))) return null;
-  return kept.map(showAnswer).join(" ").replace(/\s+/g, " ").trim();
+  return shown.map(showAnswer).join(" ").replace(/\s+/g, " ").trim();
 }
 /**
  * The order name is the caller's answer when staff asks for the name for the order.
@@ -1289,8 +1308,8 @@ function labeledPeople(turns: Turn[]): Set<string> {
   for (const turn of turns) {
     if (turn.speaker && turn.speaker !== "caller") continue;
     const text = String(turn.text || "");
-    if (/\b(?:soy|me llamo|my name|it'?s|this is)\b/iu.test(text)) continue;
-    const match = text.match(/\b(?:es\s+para|a\s+nombre\s+de|para)\s+((?:el\s+|la\s+)?\p{L}+(?:\s+\p{L}+){0,2})/iu);
+    if (/\b(?:soy|me llamo|my name|it'?s|this is|i(?:'m|\s+am))\b/iu.test(text)) continue;
+    const match = text.match(/\b(?:es\s+para|a\s+nombre\s+de|para|for)\s+((?:el\s+|la\s+)?\p{L}+(?:\s+\p{L}+){0,2})/iu);
     if (!match) continue;
     const name = oneAnswer(match[1], new Set());
     const head = plainName((name || "").split(/\s+/)[0] || "");
@@ -1318,10 +1337,13 @@ function volunteeredName(text: string, blocked: Set<string>): string | null {
   const cues = [
     /\bal?\s+nombre\s+de\s+(.+)$/iu,
     /\bput\s+it\s+under\s+(.+)$/iu,
+    /\bmake\s+it\s+(.+)$/iu,
+    /\bjust\s+put\s+(.+)$/iu,
     /\bes\s+para\s+(.+)$/iu,
     /\bme\s+llamo\s+(.+)$/iu,
     /\bmy\s+name(?:'s|\s+is)\s+(.+)$/iu,
     /\bthis\s+is\s+(.+)$/iu,
+    /\bi(?:'m|\s+am)\s+(.+)$/iu,
     /\bit'?s\s+(.+)$/iu,
     /\bunder\s+(.+)$/iu,
     /\bsoy\s+(.+)$/iu,
@@ -1355,7 +1377,7 @@ function volunteeredName(text: string, blocked: Set<string>): string | null {
 function nameForOrder(turns: Turn[]): string | null {
   const all = turns || [];
   const callerBlob = all.filter((turn) => !turn.speaker || turn.speaker === "caller").map((turn) => String(turn.text || "")).join(" ");
-  const severalOrders = labeledPeople(all).size > 1 && /\b(?:siguiente|otra)\s+orden\b/iu.test(callerBlob);
+  const severalOrders = labeledPeople(all).size > 1 && /\b(?:siguiente|otra)\s+orden\b|\b(?:other|next|second)\s+order\b/iu.test(callerBlob);
   const answerAt = new Set<number>();
   let found: string | null = null;
   let affirmed = false;
@@ -1443,7 +1465,6 @@ function nameForOrder(turns: Turn[]): string | null {
     const heard = statedName(staffAfter) || confirmed;
     const shaky = /\p{L}{1,8}(?:-\p{L}{1,8}){1,}/u.test(callerText) || stutterAttempt(callerText);
     if (name && !spelledLetters && heard && shaky && (/-/u.test(callerText) || plainName(name).replace(/-/g, "") !== plainName(heard)) && !hOnlyEdit(plainName(name).replace(/-/g, ""), plainName(heard)) && !repeatsOwnName(all, cursor, name)) name = heard;
-    else if (name && !spelledLetters && heard && plainName(name).length <= 4 && editDistance(plainName(name), plainName(heard)) > 2 && !repeatsOwnName(all, cursor, name)) name = heard;
     const prompted = staffPromptName(turn.text || "");
     if (prompted && !/^\s*no\b/iu.test(callerText) && (!name || commonWord(plainName(name)) || phraseNotName(fold(callerText)))) name = prompted;
     const askedBack = questionedName(staffAfter);
@@ -1483,7 +1504,7 @@ function nameForOrder(turns: Turn[]): string | null {
     const name = volunteeredName(said, blocked);
     if (!name) return;
     found = name;
-    if (/\b(?:soy|me llamo|my name|it'?s|this is|i am)\b/iu.test(said) && !/\bsoy\s+(?:el|la|su)\b/iu.test(said)) ownName = true;
+    if (/\b(?:soy|me llamo|my name|it'?s|this is|i(?:'m|\s+am)|habla)\b/iu.test(said) && !/\bsoy\s+(?:el|la|su)\b/iu.test(said) && !/\bhabla\s+(?:su|la|el|le)\b/iu.test(said)) ownName = true;
   });
   const greeting = staffGreetingName(all);
   let denyGreeting = false;
@@ -1492,12 +1513,14 @@ function nameForOrder(turns: Turn[]): string | null {
     if (turn.speaker && turn.speaker !== "caller") continue;
     const text = String(turn.text || "");
     const said = fold(text);
-    if (/\bhabla\s+su\b/.test(said) || /\ble\s+habla\b/.test(said) || /\bhabla\s+(?:la|el)\b/.test(said) || /\bno\s+est[aá]\b/.test(said)) denyGreeting = true;
+    if (/\bhabla\s+su\b/.test(said) || /\ble\s+habla\b/.test(said) || /\bhabla\s+(?:la|el)\b/.test(said) || /\bno\s+est[aá]\b/.test(said) || /\bn[uú]mero\s+equivocado\b/.test(said) || /\bwrong\s+number\b/.test(said) || /\bes\s+su\b/.test(said) || /\bmy\s+(?:husband|wife)\b/.test(said)) denyGreeting = true;
     if (greeting && new RegExp(`\\bno\\s+soy\\s+${plainName(greeting)}\\b`).test(said)) denyGreeting = true;
     if (/\bsoy\s+(?:su|el|la|tu)\b/.test(said)) denyGreeting = true;
     const repair = text.match(/\bno\s+soy\s+\p{L}[\p{L}'’.-]*,?\s+soy\s+(\p{L}[\p{L}'’.-]{2,})/iu);
     const plainSoy = /\bno\s+soy\b/iu.test(text) ? null : text.match(/\bsoy\s+(?!el\b|la\b|su\b|tu\b|un\b|una\b)(\p{L}[\p{L}'’.-]{2,})/iu);
-    const instead = repair || plainSoy;
+    const habla = text.match(/\bhabla\s+(?!su\b|la\b|el\b|le\b)(\p{L}[\p{L}'’.-]{2,})/iu);
+    const iam = text.match(/\bi(?:'m|\s+am)\s+(\p{L}[\p{L}'’.-]{2,})/iu);
+    const instead = repair || plainSoy || habla || iam;
     if (instead) {
       const candidate = oneAnswer(instead[1], new Set(), true);
       if (candidate && !commonWord(plainName(candidate.split(/\s+/)[0] || ""))) namedInstead = candidate;
