@@ -2054,12 +2054,18 @@ function productId(menu: any[], id: string): string {
 
 function qtyFor(text: string, label: string): number {
   const spoken = plain(text);
+  let best: { span: number; qty: number } | null = null;
   for (const word of plain(label).split(" ").filter((token) => token.length >= 4)) {
     const stem = word.endsWith("s") ? word.slice(0, -1) : word;
-    const hit = spoken.match(new RegExp(`\\b(${NUMW})\\s+(?:\\w+\\s+){0,4}(?:${stem}|${word})\\b`));
-    if (hit) return numOf(hit[1]) || 1;
+    const re = new RegExp(`\\b(${NUMW})\\s+(?:\\w+\\s+){0,4}(?:${stem}|${word})\\b`, "g");
+    for (const hit of spoken.matchAll(re)) {
+      const between = spoken.slice((hit.index || 0) + hit[1].length, (hit.index || 0) + hit[0].length);
+      if (/\b(?:tacos?|quesadillas?|gorditas?|burritos?|tortas?)\b/.test(between)) continue;
+      const span = hit[0].length;
+      if (!best || span < best.span) best = { span, qty: numOf(hit[1]) || 1 };
+    }
   }
-  return 1;
+  return best?.qty || 1;
 }
 
 function staffDenial(text: string): boolean {
@@ -2135,7 +2141,15 @@ function addConfirmedCatalog(cart: any[], turns: Turn[], menu: any[], result: Af
       break;
     }
     const nextStaff = turns.slice(index + 1).find((item) => item.speaker === "staff");
-    if (nextStaff && staffDenial(nextStaff.text)) continue;
+    if (nextStaff && staffDenial(nextStaff.text)) {
+      const denial = plain(nextStaff.text);
+      const about = plain(turn.text);
+      const named = (word: string) => new RegExp(`\\b${word}`).test(denial);
+      const otherItem = ["coca", "pepsi", "fanta", "sprite", "squirt", "queso", "horchata", "jamaica"].find((word) => named(word) && !new RegExp(`\\b${word}`).test(about));
+      const masa = /\b(?:masa|dough)\b/.test(denial);
+      const masaDish = /\b(?:tacos?|quesadillas?|gorditas?|tortas?|dorad)/.test(about);
+      if (!otherItem && (!masa || masaDish)) continue;
+    }
     windows.push({ dish: parts.join(" "), option: parts.join(" ") });
   }
   for (const window of windows) {

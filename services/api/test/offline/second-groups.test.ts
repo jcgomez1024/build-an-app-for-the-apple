@@ -29,7 +29,7 @@ test("otras tres adds three more of the quesadillas already ordered", () => {
 test("dos de X y dos de Y stays two taco lines", () => {
   const turns = [
     T("caller", "Dos tacos de cabeza y dos al pastor de tortilla de comal, por favor."),
-    T("caller", "Un agua de horchata."),
+    T("caller", "Tambien un vaso de horchata."),
   ];
   const wants = secondGroupWants(turns);
   assert.equal(wants.find((w) => w.meat === "cabeza")?.n, 2);
@@ -42,7 +42,7 @@ test("dos de X y dos de Y stays two taco lines", () => {
 test("otra orden does not replace the earlier quesadillas", () => {
   const turns = [
     T("caller", "La primera orden, tres quesadillas de bistec, al comal."),
-    T("caller", "La otra orden son tres de tripa."),
+    T("caller", "La segunda orden: tres de tripa."),
     T("caller", "Otra es, son dos quesadillas de bistec, de comal."),
     T("caller", "Otra va a ser dos de pastor y una de bistec."),
   ];
@@ -62,9 +62,9 @@ test("a repeated count in the same group does not double", () => {
 
 test("quesadillas said before the fried question stay deluxe", () => {
   const turns = [
-    T("caller", "Can I get three steak,"),
-    T("caller", "quesadillas, fried?"),
-    T("staff", "Deluxe or regular?"),
+    T("caller", "Could I order three steak,"),
+    T("caller", "fried quesadillas?"),
+    T("staff", "Regular or deluxe?"),
     T("caller", "The one with everything on it."),
     T("caller", "Let me get three deluxe."),
   ];
@@ -78,7 +78,7 @@ test("quesadillas said before the fried question stay deluxe", () => {
 test("staff arroz con frijoles on two quesadillas, and a yes, is one combo", () => {
   const turns = [
     T("caller", "Me puede poner las dos quesadillas de harina y las dos de biste, por favor?"),
-    T("staff", "Dos de harina, las dos de bistec, arroz con frijoles."),
+    T("staff", "Harina las dos, bistec, y arroz con frijoles."),
     T("caller", "Sí, señor."),
   ];
   const cart: any[] = [{ itemId: "sq-quesadilla-HLT6CR", quantity: 2, modifiers: [{ step: "(B) Q Carnes / Meats", option: "Bistec / Steak" }, { step: "(A) Q Tortilla Options", option: "(QHR) Quesadilla Harina / Flour (+$0.75)" }, { step: "(C) Con / With", option: "**Con Frijoles / With Beans (+$0.50)" }] }];
@@ -99,7 +99,7 @@ test("a quesadilla after menudo is added and the menudo stays", async () => {
     T("caller", "Sin pata."),
     T("caller", "Tendrás birria?"),
     T("staff", "Claro."),
-    T("caller", "Tres quesadillas con birria."),
+    T("caller", "Ponme tres quesadillas, de birria."),
     T("staff", "Tres quesadillas del comal de birria. Algo más?"),
     T("caller", "Sí."),
     T("caller", "No, sería todo."),

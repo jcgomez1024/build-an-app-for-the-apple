@@ -283,29 +283,31 @@ test("ordering with voy a querer is not a pickup refusal", async () => {
 
 test("scratch that replaces the drink without a fixed phrase", () => {
   const pepsi = menu.find((item) => /^sq-drink-pepsi-/i.test(item.id));
-  assert.ok(pepsi);
+  const fanta = menu.find((item) => (item.aliases || []).some((alias: string) => String(alias).toLowerCase() === "fanta"));
+  assert.ok(pepsi && fanta);
   const cart = [{ itemId: pepsi!.id, quantity: 1, modifiers: [] }];
   applySpokenRepairs(cart, [
     { speaker: "caller", text: "A pepsi." },
     { speaker: "caller", text: "Scratch that, make it a Fanta." },
   ], menu);
   assert.equal(cart.some((line) => line.itemId === pepsi!.id), false);
-  assert.equal(cart.some((line) => /^sq-drink-fanta-[a-z0-9]{6}$/i.test(line.itemId)), true);
-  assert.equal(cart.some((line) => /sangria/i.test(line.itemId)), false);
+  assert.equal(cart.some((line) => /^sq-drink-fanta-[a-z0-9]{6}$/i.test(line.itemId) && (line.quantity || 1) === 1), true);
+  assert.equal(cart.some((line) => line.itemId === fanta!.id), false);
 });
 
-test("square uses the single-flavor squirt row, not the shared soda row", () => {
+test("square uses the menu squirt row and not a second copy of the old drink", () => {
   const pepsi = menu.find((item) => /^sq-drink-pepsi-/i.test(item.id));
-  const family = menu.find((item) => (item.aliases || []).some((alias: string) => String(alias).toLowerCase() === "squirt"));
-  assert.ok(pepsi && family);
+  const squirt = menu.find((item) => (item.aliases || []).some((alias: string) => String(alias).toLowerCase() === "squirt"));
+  assert.ok(pepsi && squirt);
   const cart = [{ itemId: pepsi!.id, quantity: 1, modifiers: [] }];
   applySpokenRepairs(cart, [
     { speaker: "caller", text: "A pepsi." },
     { speaker: "caller", text: "Oh, un square mejor." },
   ], menu);
   assert.equal(cart.some((line) => line.itemId === pepsi!.id), false);
-  assert.equal(cart.some((line) => line.itemId === family!.id), false);
-  assert.equal(cart.some((line) => /^sq-drink-squirt-[a-z0-9]{6}$/i.test(line.itemId)), true);
+  assert.equal(cart.some((line) => line.itemId === squirt!.id), false);
+  assert.equal(cart.filter((line) => /^sq-drink-squirt-[a-z0-9]{6}$/i.test(line.itemId)).length, 1);
+  assert.equal(cart.find((line) => /^sq-drink-squirt-/i.test(line.itemId))?.quantity || 1, 1);
 });
 
 test("a staff-only name is not saved, and a confirmed question is", () => {

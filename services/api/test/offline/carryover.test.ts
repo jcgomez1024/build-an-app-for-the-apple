@@ -28,7 +28,7 @@ test("a meat said for the gordita does not ride onto the tacos", () => {
 });
 
 test("X con Y stays one line and una de X y una de Y stays two", () => {
-  const together = carryoverWants([T("caller", "Dos quesadillas doradas de bistec con chorizo.")]);
+  const together = carryoverWants([T("caller", "Quiero dos quesadillas doradas: bistec con chorizo.")]);
   assert.equal(together.length, 1);
   assert.deepEqual(together[0].meats, ["bistec", "chorizo"]);
   assert.equal(together[0].kind, "qd");
@@ -90,7 +90,7 @@ test("chicos and tortilla normal are street tacos, and normales on a dorada stay
 });
 
 test("a dorada is not a comal quesadilla, and a comal is not a dorada", () => {
-  const spelled = carryoverWants([T("caller", "Dos quesadillas duradas de bistec preparadas.")]);
+  const spelled = carryoverWants([T("caller", "Serian dos quesadillas duradas, preparadas, de bistec.")]);
   assert.equal(spelled[0]?.kind, "qd");
   assert.equal(spelled[0]?.qd, "preparada");
   assert.equal(carryoverWants([T("caller", "Dos quesadillas de comas de tripa.")])[0]?.style, "comal");
@@ -200,7 +200,7 @@ test("a drink is not a dish, and tortillas do not skip the onion side", () => {
   applyCarryover(asaditos, [T("caller", "Y me le pones cebollita y chilitos asaditos.")], menu);
   assert.equal(asaditos.some((l) => /cebolla/.test(String(l.itemId))), false);
   const onion: any[] = [{ itemId: qd(false).id, quantity: 1, modifiers: [{ step: "(B) Q Carnes / Meats", option: "Bistec / Steak" }] }];
-  applyCarryover(onion, [T("caller", "A esas normales les puede poner cebolla asada.")], menu);
+  applyCarryover(onion, [T("caller", "A las normales, ponles cebolla asada por favor.")], menu);
   assert.equal(onion.some((l) => /cebolla/.test(String(l.itemId)) && /chiles/.test(String(l.itemId))), false);
   assert.equal(onion[0].modifiers.some((m: any) => /extra cebolla y chiles asados/i.test(String(m.option))), true);
   const onions: any[] = [{ itemId: qd(false).id, quantity: 1, modifiers: [{ step: "(B) Q Carnes / Meats", option: "Pollo / Chicken" }] }];
@@ -214,7 +214,7 @@ test("cebolla asada does not add a second side when the option is already on a l
     { itemId: qd(false).id, quantity: 1, modifiers: [{ step: "(B) Q Carnes / Meats", option: "Bistec / Steak" }] },
     { itemId: salsa.id, quantity: 1, modifiers: [{ step: "Extras options", option: "Cebolla y Chiles Asados" }] },
   ];
-  applyCarryover(cart, [T("caller", "A esas normales les puede poner cebolla asada.")], menu);
+  applyCarryover(cart, [T("caller", "A las normales, ponles cebolla asada por favor.")], menu);
   assert.equal(cart.length, 2);
   assert.equal(cart.filter((l) => /cebolla/.test(String(l.itemId)) && /chiles/.test(String(l.itemId))).length, 0);
 });

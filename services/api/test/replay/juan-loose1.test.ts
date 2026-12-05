@@ -13,7 +13,7 @@ import { dropUncancelledRemoves, looseComalTortilla, menuIdForVariation, retainS
 
 const turns = [
   { speaker: "staff", text: "Buenas tardes." },
-  { speaker: "caller", text: "¿Me puede poner un pozole?" },
+  { speaker: "caller", text: "¿Me preparas un pozole?" },
   { speaker: "staff", text: "Un pozole. ¿Algo más?" },
   { speaker: "caller", text: "Y una orden de seis enchiladas." },
   { speaker: "staff", text: "¿De qué las quiere?" },
@@ -24,13 +24,13 @@ const turns = [
   { speaker: "staff", text: "¿Chico o grande?" },
   { speaker: "caller", text: "Chico." },
   { speaker: "caller", text: "Una quesadilla dorada preparada de bistec." },
-  { speaker: "caller", text: "Y dos quesadillas de comal de bistec." },
+  { speaker: "caller", text: "Ademas dos quesadillas de comal, de bistec." },
   { speaker: "caller", text: "Dos tacos de bistec, con la verdura aparte." },
   { speaker: "caller", text: "Dos tortillas sueltas de comal." },
   { speaker: "staff", text: "Te tengo el pozole, las enchiladas, el arroz chico, las quesadillas, los tacos y dos tortillas." },
   { speaker: "caller", text: "Sí." },
   { speaker: "staff", text: "¿A nombre de quién?" },
-  { speaker: "caller", text: "Juan." },
+  { speaker: "caller", text: "Nia." },
 ];
 const site = loadSiteCatalog()!;
 const product = (id: string) => site.products.find((p) => p.squareId === id)!;
@@ -157,7 +157,7 @@ test("juan-loose1: soup stays, small rice and two loose tortillas are added, not
   assert.equal(note(ench[0]).includes(NOTE), false);
   assert.equal(note(poz).includes(NOTE), false);
   assert.equal(c.length, 7, dump);
-  assert.equal(nameFromTranscriptInfo(turns as any)?.name, "Juan");
+  assert.equal(nameFromTranscriptInfo(turns as any)?.name, "Nia");
 });
 
 test("juan-loose1: a cancel removes the soup, the rice, and the tortillas; another line's count is not copied", () => {

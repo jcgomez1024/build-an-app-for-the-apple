@@ -13,12 +13,12 @@ const mem = await import("../../src/caller-memory.ts");
 const on = await import("../../src/order-name.ts");
 
 const correction = [
-  { speaker: "caller" as const, text: "Quiero tres pozoles para recoger." },
-  { speaker: "staff" as const, text: "¿Al nombre de Luis?" },
-  { speaker: "caller" as const, text: "No, perdón, Martín." },
+  { speaker: "caller" as const, text: "Quisiera tres pozoles para recoger." },
+  { speaker: "staff" as const, text: "¿Al nombre de Sol?" },
+  { speaker: "caller" as const, text: "No, perdón, Nia." },
 ];
 const EMPTY = "2165550198";
-const HAS_LUIS = "2165550199";
+const HAS_SOL = "2165550199";
 
 function listenOnlySave(phone: string, turns: Array<{ speaker: "caller" | "staff"; text: string }>, hasOrder: boolean) {
   const info = on.nameFromTranscriptInfo(turns);
@@ -33,55 +33,55 @@ function listenOnlySave(phone: string, turns: Array<{ speaker: "caller" | "staff
 }
 
 test("martin-name: repeated de correction is caller-sourced and saves on an empty number", () => {
-  assert.equal(on.callerNameCorrection(correction), "Martín");
+  assert.equal(on.callerNameCorrection(correction), "Nia");
   const r = listenOnlySave(EMPTY, correction, true);
-  assert.equal(r.heard, "Martín");
+  assert.equal(r.heard, "Nia");
   assert.equal(r.source, "volunteer");
   assert.equal(r.saved, true, r.reason);
-  assert.deepEqual(mem.savedCallerName(EMPTY), { name: "Martín", source: "elvi" });
+  assert.deepEqual(mem.savedCallerName(EMPTY), { name: "Nia", source: "elvi" });
 });
 
-test("martin-name: a saved Luis is not replaced by the correction", () => {
-  mem.saveCallerName(HAS_LUIS, "Luis", "elvi");
-  const r = listenOnlySave(HAS_LUIS, correction, true);
-  assert.equal(r.heard, "Martín");
+test("martin-name: a saved Sol is not replaced by the correction", () => {
+  mem.saveCallerName(HAS_SOL, "Sol", "elvi");
+  const r = listenOnlySave(HAS_SOL, correction, true);
+  assert.equal(r.heard, "Nia");
   assert.equal(r.source, "volunteer");
   assert.equal(r.saved, false);
   assert.equal(r.reason, "existing-name-kept");
-  assert.deepEqual(mem.savedCallerName(HAS_LUIS), { name: "Luis", source: "elvi" });
+  assert.deepEqual(mem.savedCallerName(HAS_SOL), { name: "Sol", source: "elvi" });
 });
 
-test("martin-name: yes to Luis stays Luis", () => {
+test("martin-name: yes to Sol stays Sol", () => {
   const turns = [
-    { speaker: "caller" as const, text: "Me puede poner tres pozoles." },
-    { speaker: "staff" as const, text: "Al nombre de Luis, ¿verdad?" },
+    { speaker: "caller" as const, text: "Quisiera tres pozoles para recoger." },
+    { speaker: "staff" as const, text: "Al nombre de Sol, ¿verdad?" },
     { speaker: "caller" as const, text: "Sí." },
   ];
   const fresh = "2165550197";
   const r = listenOnlySave(fresh, turns, true);
-  assert.equal(r.heard, "Luis");
+  assert.equal(r.heard, "Sol");
   assert.notEqual(r.source, "volunteer");
   assert.equal(r.saved, true);
-  assert.equal(mem.savedCallerName(fresh)?.name, "Luis");
-  const again = listenOnlySave(HAS_LUIS, turns, true);
-  assert.equal(again.heard, "Luis");
+  assert.equal(mem.savedCallerName(fresh)?.name, "Sol");
+  const again = listenOnlySave(HAS_SOL, turns, true);
+  assert.equal(again.heard, "Sol");
   assert.equal(again.saved, false);
-  assert.equal(mem.savedCallerName(HAS_LUIS)?.name, "Luis");
+  assert.equal(mem.savedCallerName(HAS_SOL)?.name, "Sol");
 });
 
-test("martin-name: a bare staff Martín does not overwrite", () => {
+test("martin-name: a bare staff Nia does not overwrite", () => {
   const turns = [
-    { speaker: "caller" as const, text: "Me puede poner tres pozoles." },
-    { speaker: "staff" as const, text: "Martín." },
+    { speaker: "caller" as const, text: "Quisiera tres pozoles para recoger." },
+    { speaker: "staff" as const, text: "Nia." },
   ];
-  const before = mem.savedCallerName(HAS_LUIS);
-  const r = listenOnlySave(HAS_LUIS, turns, true);
+  const before = mem.savedCallerName(HAS_SOL);
+  const r = listenOnlySave(HAS_SOL, turns, true);
   assert.equal(r.heard, null);
   assert.equal(r.saved, false);
-  assert.deepEqual(mem.savedCallerName(HAS_LUIS), before);
+  assert.deepEqual(mem.savedCallerName(HAS_SOL), before);
   const bare = "2165550196";
   assert.equal(listenOnlySave(bare, turns, true).saved, false);
   assert.equal(mem.savedCallerName(bare), null);
-  assert.equal(on.rememberHeardNameIfNone(HAS_LUIS, "Martín"), false);
-  assert.equal(mem.savedCallerName(HAS_LUIS)?.name, "Luis");
+  assert.equal(on.rememberHeardNameIfNone(HAS_SOL, "Nia"), false);
+  assert.equal(mem.savedCallerName(HAS_SOL)?.name, "Sol");
 });

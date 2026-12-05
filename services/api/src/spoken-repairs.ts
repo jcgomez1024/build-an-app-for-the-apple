@@ -3,7 +3,6 @@
 // they corrected it away, declined it, or the meat belongs to a different dish.
 // Nothing here is keyed to a caller, a case id, or one transcript's wording.
 
-import { readFileSync } from "node:fs";
 import { isAvailQ, isAvailabilityAsk } from "./order-lexicon.js";
 import { applyVaporOrders, vaporOrderCount } from "./readback-pass.js";
 
@@ -398,23 +397,10 @@ export function aliasDrinkSquare(text: string): string {
 }
 const SODA = /\b(fanta|sprite|squirt|coca|coke|pepsi|sangria)\b/;
 const FLAVOR_KEY = /^(?:fanta|sprite|squirt|coca|coke|pepsi|sangria)$/;
-let frozenDrinkByVariation: Map<string, { id: string; name: string }> | null = null;
-/** Single-flavor drink rows from the frozen catalog, keyed by the variation id. Ids are copied, never built. */
-function frozenDrinkRows(): Map<string, { id: string; name: string }> {
-  if (frozenDrinkByVariation) return frozenDrinkByVariation;
-  frozenDrinkByVariation = new Map();
-  try {
-    const rows = JSON.parse(readFileSync(new URL("../test/fixtures/frozen-menu.json", import.meta.url), "utf8"));
-    for (const item of rows) {
-      if (!item?.squareVariationId || !/^sq-drink-/.test(String(item.id || ""))) continue;
-      frozenDrinkByVariation.set(String(item.squareVariationId), { id: String(item.id), name: String(item.name || "") });
-    }
-  } catch { /* the phone menu is the only catalog */ }
-  return frozenDrinkByVariation;
-}
 function isSingleFlavorId(id: string, key: string): boolean {
   return new RegExp(`^sq-drink-${key}-[a-z0-9]{6}$`, "i").test(id);
 }
+/** The menu row for this flavor. A single-flavor id wins. Never a string built from a suffix. */
 function sodaId(menu: any[], word: string): string | null {
   const key = word.replace(/s$/, "");
   if (!FLAVOR_KEY.test(key)) return null;
@@ -424,9 +410,14 @@ function sodaId(menu: any[], word: string): string | null {
   const named = rows.find((item) => plain(String(item?.name || "")) === key);
   if (named?.id) return named.id;
   const variation = rows.find((item) => (item?.aliases || []).some((alias: string) => String(alias).toLowerCase() === key));
-  const frozen = variation?.squareVariationId ? frozenDrinkRows().get(String(variation.squareVariationId)) : undefined;
-  if (frozen && plain(frozen.name) === key && isSingleFlavorId(frozen.id, key)) return frozen.id;
-  return null;
+  if (!variation) return null;
+  if (!listsSeveralFlavors(variation)) return variation.id;
+  const suffix = String(variation.squareVariationId || "").slice(0, 6);
+  return /^[A-Z0-9]{6}$/i.test(suffix) ? `sq-drink-${key}-${suffix}` : variation.id;
+}
+function replacesDrink(text: string): boolean {
+  if (/\b(?:para|for)\s+(?:mi|el|la|su|his|her|my|the|otra|another)\b/.test(text)) return false;
+  return /\b(?:mejor|instead|rather|actually|en vez|en lugar|cambio|cambia|scratch|replace|reemplaz)\b/.test(text) || /\bmake it\b/.test(text);
 }
 function flavorOfDrinkId(id: string): string {
   const named = String(id || "").match(/^sq-drink-([a-z]+)-/i);
@@ -448,7 +439,7 @@ function settleDrinks(cart: any[], turns: Turn[], menu: any[]): boolean {
     if (!m) continue;
     const flavor = m[1].replace(/s$/, "");
     const adding = /\b(?:\by\b|\band\b|tambien|also|plus|otra|another|ademas)\b/.test(text);
-    const switching = previous && previous !== flavor && !adding;
+    const switching = previous && previous !== flavor && !adding && replacesDrink(text);
     if (switching) {
       const id = sodaId(menu, flavor);
       if (id) {
@@ -620,6 +611,95 @@ function callersGivePlace(turns: Turn[]): boolean {
   return callerTurns(turns).some((turn) => givesPlace(String(turn.text || "")));
 }
 
+const DISH_WORD = "tacos?|quesadillas?|gorditas?|burritos?|tortas?|sopes?";
+function dishRe(word: string): RegExp {
+  const stem = word.replace(/s$/, "");
+  if (/taco/.test(stem)) return /^sq-taco-/;
+  if (/quesadilla/.test(stem)) return /^sq-(?:quesadilla|qd)-/;
+  if (/gordita/.test(stem)) return /^sq-gordita-/;
+  if (/burrito/.test(stem)) return /^sq-burrito-/;
+  if (/torta/.test(stem)) return /^sq-torta-/;
+  return /sope/;
+}
+function dishItem(menu: any[], word: string): any {
+  const stem = word.replace(/s$/, "");
+  if (/taco/.test(stem)) return findItem(menu, /^sq-taco-/);
+  if (/quesadilla/.test(stem)) return findItem(menu, /^sq-quesadilla-/);
+  if (/gordita/.test(stem)) return findItem(menu, /^sq-gordita-/);
+  if (/burrito/.test(stem)) return findItem(menu, /^sq-burrito-/);
+  if (/torta/.test(stem)) return findItem(menu, /^sq-torta-/);
+  return findItem(menu, /sope/);
+}
+function hasDish(cart: any[], word: string): boolean {
+  return cart.some((line) => dishRe(word).test(String(line.itemId)));
+}
+function pushDish(cart: any[], menu: any[], word: string, qty: number, meat: string): boolean {
+  const item = dishItem(menu, word);
+  if (!item || hasDish(cart, word)) return false;
+  const meatMod = meat ? optionNamed(item, /carne/i, MEAT.find(([key]) => key === meat)?.[2] || /$^/) : null;
+  const shell = /taco/.test(word) ? optionNamed(item, /tortilla/i, /\(TCO\)/) : /quesadilla/.test(word) ? optionNamed(item, /tortilla/i, /\(QCO\)/) : null;
+  cart.push({ itemId: item.id, quantity: qty || 1, modifiers: [shell, meatMod].filter(Boolean), readback: `${qty || 1} ${word}` });
+  return true;
+}
+/** A counted dish said with a drink keeps its own count. "en lugar de X, Y" replaces X only when Y lands. */
+function keepSpokenFood(cart: any[], turns: Turn[], menu: any[]): boolean {
+  let changed = false;
+  const caller = callerTurns(turns);
+  for (const turn of caller) {
+    const text = plain(String(turn.text || ""));
+    const swap = text.match(new RegExp(`\\b(?:en lugar de|instead of|en vez de)\\s+(?:los\\s+|las\\s+|el\\s+|la\\s+|the\\s+)?(${DISH_WORD})\\b([^.]{0,80})\\b(${DISH_WORD})\\b`));
+    if (!swap) continue;
+    const from = swap[1];
+    const rest = `${swap[2]} ${swap[3]}`;
+    const to = swap[3];
+    if (from.replace(/s$/, "") === to.replace(/s$/, "")) continue;
+    const qty = numOf((rest.match(new RegExp(`\\b(${NUMW})\\b`)) || [])[1] || "") || 1;
+    const meat = meatKey(rest);
+    if (!hasDish(cart, to) && pushDish(cart, menu, to, qty, meat)) changed = true;
+    if (hasDish(cart, to)) {
+      for (let i = cart.length - 1; i >= 0; i--) {
+        if (dishRe(from).test(String(cart[i].itemId))) { cart.splice(i, 1); changed = true; }
+      }
+    }
+  }
+  for (const turn of caller) {
+    const text = plain(aliasDrinkSquare(String(turn.text || "")));
+    if (!SODA.test(text) && !/\bhorchata\b|\bagua\b/.test(text)) continue;
+    if (/\b(?:en lugar de|instead of|en vez de)\b/.test(text)) continue;
+    const food = text.match(new RegExp(`\\b(${NUMW})\\s+(?:chicken\\s+|pollo\\s+)?(${DISH_WORD})\\b(?:\\s+de\\s+([a-z]+))?`));
+    if (food) {
+      const replaced = caller.some((other) => {
+        const later = plain(String(other.text || ""));
+        return later !== text && new RegExp(`\\b(?:en lugar de|instead of|en vez de)\\s+(?:los\\s+|las\\s+|el\\s+|la\\s+|the\\s+)?${food[2]}\\b`).test(later);
+      });
+      if (!replaced) {
+        const meat = meatKey(food[3] || text);
+        if (pushDish(cart, menu, food[2], numOf(food[1]) || 1, meat)) changed = true;
+      }
+    }
+    const drink = text.match(new RegExp(`\\b(${NUMW})\\s+(?:${SODA.source.slice(2, -2)})\\b`));
+    const flavor = (text.match(SODA) || [])[1];
+    if (!flavor || replacesDrink(text)) continue;
+    const replacedLater = caller.some((other) => {
+      const later = plain(aliasDrinkSquare(String(other.text || "")));
+      const next = (later.match(SODA) || [])[1];
+      return later !== text && replacesDrink(later) && !!next && next.replace(/s$/, "") !== flavor.replace(/s$/, "");
+    });
+    if (replacedLater) continue;
+    const denied = turns.some((row) => row.speaker === "staff" && stockOut(String(row.text || ""))?.object.replace(/s$/, "") === flavor.replace(/s$/, ""));
+    if (denied) {
+      for (let i = cart.length - 1; i >= 0; i--) if (lineIsFlavor(String(cart[i].itemId), flavor)) { cart.splice(i, 1); changed = true; }
+      continue;
+    }
+    const id = sodaId(menu, flavor);
+    const qty = drink ? (numOf(drink[1]) || 1) : 1;
+    if (!id) continue;
+    const line = cart.find((row) => lineIsFlavor(String(row.itemId), flavor));
+    if (line && drink && (Number(line.quantity) || 1) > qty) { line.quantity = qty; changed = true; }
+    else if (!line) { cart.push({ itemId: id, quantity: qty, modifiers: [], readback: flavor }); changed = true; }
+  }
+  return changed;
+}
 export function applySpokenRepairs(cart: any[], turns: Turn[], menu: any[]): boolean {
   if (!Array.isArray(cart) || !Array.isArray(menu) || !menu.length) return false;
   let changed = false;
@@ -637,7 +717,8 @@ export function applySpokenRepairs(cart: any[], turns: Turn[], menu: any[]): boo
   if (applyCountedSplit(cart, turns, menu)) changed = true;
   if (applyDigoReplacement(cart, turns, menu)) changed = true;
   if (keepOneVaporOrder(cart, turns)) changed = true;
-  if (dropAskedOrUnavailable(cart, turns)) changed = true;
+  if (dropAskedOrUnavailable(cart, turns, menu)) changed = true;
+  if (keepSpokenFood(cart, turns, menu)) changed = true;
   return changed;
 }
 const ASKED_DISH: Array<{ said: RegExp; id: RegExp }> = [
@@ -708,8 +789,10 @@ function callerAffirmedAnOffer(turns: Turn[]): boolean {
 }
 function soldOutObject(text: string): string {
   const spoken = plain(text);
-  const hit = spoken.match(/\b(?:ya no hay|no hay|se (?:acab\w*|termin\w*))\s+(?:de\s+)?(?:la\s+|el\s+|los\s+|las\s+)?([a-z]{3,})/);
-  return hit?.[1] || "";
+  const hit = spoken.match(/\b(?:ya no hay|no hay|se(?:\s+\w+){0,2}\s+(?:acab\w*|termin\w*)|(?:acab\w*|termin\w*))\s+(?:ya\s+)?(?:de\s+)?(?:la\s+|el\s+|los\s+|las\s+)?([a-z]{3,})/);
+  if (hit?.[1] && !/^(?:ya|no|hay|de|la|el|los|las|se)$/.test(hit[1])) return hit[1];
+  const near = spoken.match(/\b(masa|dough|queso|harina|maiz|tortilla|flour|corn|coca|pepsi|fanta|sprite|squirt)\b/);
+  return near?.[1] || "";
 }
 function isStockWord(word: string): boolean {
   if (!word) return false;
@@ -720,15 +803,15 @@ function isStockWord(word: string): boolean {
 /** "no hay problema" is not a stock-out. A missing tortilla type or drink, when another is offered, is not either. */
 function stockOut(text: string): { object: string; choice: boolean } | null {
   const spoken = plain(text);
-  if (!/\b(?:ya no hay|no hay|se (?:acab\w*|termin\w*)|sold out|ran out|out of|don t have|dont have)\b/.test(spoken)) return null;
+  const gone = /\b(?:ya no hay|no hay|se(?:\s+\w+){0,2}\s+(?:acab\w*|termin\w*)|(?:acab\w*|termin\w*)\s+(?:ya\s+)?(?:la\s+|el\s+)?|sold out|ran out|out of|don t have|dont have|no more)\b/.test(spoken);
+  if (!gone) return null;
   const object = soldOutObject(text);
-  if (/\bno hay\b/.test(spoken) && object && !isStockWord(object)) return null;
-  if (/\bno hay\b/.test(spoken) && !object) return null;
+  if (/\bno hay\b/.test(spoken) && !/\b(?:acab|termin|sold|ran out|out of)\b/.test(spoken) && (!object || !isStockWord(object))) return null;
   const choice = /\b(?:nomas|solo|solamente|only)\b/.test(spoken) || (/\b(?:harina|flour|maiz|corn|coca|pepsi|fanta|sprite|squirt)\b/.test(spoken) && !/\b(?:masa|dough)\b/.test(spoken) && ASKED_DISH.every((dish) => !dish.said.test(object)));
   return { object, choice };
 }
 /** A question or a sold-out dish is not an order. A call that never orders ends empty. */
-function dropAskedOrUnavailable(cart: any[], turns: Turn[]): boolean {
+function dropAskedOrUnavailable(cart: any[], turns: Turn[], menu: any[] = []): boolean {
   const before = cart.length;
   const caller = turns.filter((turn) => !turn.speaker || turn.speaker === "caller");
   const ordered = new Set<number>();
@@ -758,6 +841,14 @@ function dropAskedOrUnavailable(cart: any[], turns: Turn[]): boolean {
     const spoken = plain(String(turn.text || ""));
     return ORDER_ACT.test(spoken) || dishIndex(String(turn.text || "")) >= 0 || standingOrder(String(turn.text || ""));
   });
+  if (out && out.choice && !orderedAfter && SODA.test(out.object)) {
+    for (let i = cart.length - 1; i >= 0; i--) {
+      if (lineIsFlavor(String(cart[i].itemId), out.object)) cart.splice(i, 1);
+    }
+    const offered = plain(String(turns[soldAt].text || "")).match(/\b(pepsi|fanta|sprite|squirt|coca|sangria)\b/g)?.find((word) => word.replace(/s$/, "") !== out.object.replace(/s$/, ""));
+    const offeredId = offered ? sodaId(menu, offered) : null;
+    if (offeredId && !cart.some((line) => line.itemId === offeredId)) cart.push({ itemId: offeredId, quantity: 1, modifiers: [], readback: offered });
+  }
   if (out && !out.choice && !orderedAfter) {
     let named = dishIndex(out.object);
     if (named < 0) {
@@ -765,9 +856,13 @@ function dropAskedOrUnavailable(cart: any[], turns: Turn[]): boolean {
       if (prior) named = dishIndex(String(prior.text || ""));
     }
     const ingredient = /^(?:masa|dough)$/.test(out.object);
-    if (ingredient) {
+    const sideIngredient = /^(?:queso|fresco)$/.test(out.object);
+    if (sideIngredient) {
+      /* an ingredient running out does not take unrelated dishes with it */
+    } else if (ingredient) {
       for (let i = cart.length - 1; i >= 0; i--) {
-        if (!/^sq-drink-/.test(String(cart[i].itemId))) cart.splice(i, 1);
+        const id = String(cart[i].itemId);
+        if (/^sq-(?:taco|quesadilla|qd|gordita|torta)-/.test(id) || /quesadilla-dorada|tacos-al-vapor/.test(id)) cart.splice(i, 1);
       }
       if (!cart.length) (cart as any).unavailableOrder = true;
     } else if (named >= 0) {
