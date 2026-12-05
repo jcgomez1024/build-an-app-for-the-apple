@@ -77,6 +77,10 @@ export function isOrderOnlyName(name: string, now = Date.now()): boolean { const
 const CLOSING_LEAD = /^[\s,.!]*(?:(?:no|nope|nah|yes|yeah|ok(?:ay)?|um+|uh+)[\s,.!]+)*(?:that(?:'|’|\s)?s\s+(?:all|it|everything)|that(?:'|’)?ll\s+be\s+(?:all|it)|that\s+will\s+be\s+(?:all|it)|that\s+is\s+(?:all|it)|(?:eso\s+)?(?:es|ser[ií]a|ser[aá])\s+todo|nothing\s+else|nada\s+m[aá]s)(?:\s+for\s+(?:now|me|today))?(?:\s*,?\s*(?:thanks?|thank\s+you|gracias))?[\s,.!]*/iu;
 const CLOSING_WORD = /^(?:that(?:'|’)?s?|thats|that'll|all|it|everything|todo)(?:\s+(?:s|all|it|be))*\s*[.!]?$/iu;
 export function nameFromAnswer(text: string): string | null {
+  // A topping question ("lo que le ponen") and a phone-number answer are not names.
+  if (/\b(?:lo\s+que\s+(?:le|se)\s+ponen|qu[eé]\s+(?:es\s+)?lo\s+que\s+le\s+ponen|what\s+(?:do\s+)?(?:you|they)\s+put)\b/iu.test(text)) return null;
+  if (/\b(?:tel[eé]fonos?|telephones?|phone\s+numbers?|n[uú]mero\s+de\s+tel[eé]fono)\b/iu.test(text) && !/\b(?:me\s+llamo|mi\s+nombre\s+es|a\s+nombre\s+de|soy)\b/iu.test(text)) return null;
+  if (/^\s*\+?\d[\d\s().-]{6,}\s*$/.test(String(text || ""))) return null;
   let s = String(text || "").trim();
   // josh3 (CA1fb72332): "No, that's all." / "That s all" / "that'll be all" is a closing, never a name; "that's all. Josh." → Josh
   { const t = s.replace(CLOSING_LEAD, "").trim(); const closed = t !== s;
@@ -208,6 +212,9 @@ export function nameFromAnswer(text: string): string | null {
   let words = s.split(" ").filter(Boolean);
   // "Jonathan, Jonathan." — the caller repeats the same name, it is not a two-word name
   if (words.length === 2 && foldName(words[0]) === foldName(words[1])) words = [words[0]];
+  const leadFiller = /^(?:eh+|um+|uh+|ah+|oh+|este|pues|bueno|mira|mire|oye|oiga|aqu[ií]|here|well|so|ok|okay|hey)$/iu;
+  while (words.length > 1 && leadFiller.test(words[0])) words.shift();
+  if (words.length > 1 && /^(?:in|on|at|the|en|de|del|por|con|for|from|to)$/iu.test(words[0])) return null;
   if (!words.length || words.length > 3) return null;
   // callback1: "era para unos, para…" / "unos para" = relay/pickup-for-others, never caller identity
   if (/\b(?:era|es|ser[ií]a)\s+para\s+unos?\b/iu.test(s) || /^unos?\s+para\b/iu.test(s) || /^para\s+unos?\b/iu.test(s)) return null;
@@ -406,7 +413,7 @@ export function rememberHeardNameIfNone(phone: string, name: string): boolean {
 }
 
 // sopesaso1: staff calling the caller by name at the close ("dame veinte, Martín", "gracias, Ana"). Not vocatives.
-const NOT_NAMES = /^(abra|abre|ya|cu[aá]nt[oa]s?|cu[aá]les|c[oó]mo|d[oó]nde|cu[aá]ndo|qui[eé]n(?:es)?|perd[oó]n(?:e|eme|ame)?|disculp[ae]|disc[uú]lp(?:e|a)(?:me|nos)?|permiso|what|how|where|when|who|which|ah|oh|eh|ey|uh|um|hmm|mmm+|mm+|hasta|aqu[ií]|uj[uú]|ah[ií]|cu[aá]l|cu[aá]nto|aja|aj[aá]|uy|ay|en|al|del|la|el|un|una|unos?|unas?|los|las|para|por|con|sin|de|a|son|s[eé]|apple|mexican[oa]?s?|mexican|american[oa]?s?|american|latin[oa]s?|hispan(?:ic|[oa]s?)|chicano|chicana|español|spanish|english|ingl[eé]s|vegetarian[oa]?|vegan[oa]?|pinto|refritos?|fried|berros|verdes?|rojos?|rojas?|rojo|roja|verde|blanco|blanca|negro|negra|grande|chico|chica|regular|normal(?:es)?|sencill[oa]s?|deluxe|dorada|doradas|doritas|duritas|volc[aá]n(?:es)?|comal|harina|ma[ií]z|arroz|rice|beans|frijoles|asada|pastor|bistec|steak|chicken|pollo|birria|menudo|tacos?|taquer[oa]s?|nachos?|flautas?|tostadas?|caguamas?|aguas?|tortillas?|quesadillas?|moles?|enchiladas?|tortas?|gorditas?|sopes?(?:asos?)?|burritos?|barbacoa|consom[eé]|platillo|caldo|pata|chorizo|carnitas|tripas?|cabeza|lengua|prensado|costillas?|buche|suadero|carnitas?|deshebrada|picadillo|alpastor|nopales|vegetal|campechana|duro|sorry|please|yes|yeah|welcome|bye|adiós|adios|hola|hello|hi|hey|esperame|espérame|sure|right|thanks|thank|mano|manito|amigo|amiga|joven|señor|señora|senor|senora|seño|jefe|jefa|compa|compadre|porfa|mija|mijo|nena|beb[eé]|mi\s*hijo|güero|guero|bro|buddy|sir|ma'?am|okey|okay|ok|gracias|muchas|de|nada|igualmente|please|porfa|bueno|perfecto|listo|pues|hermano|carnal|muchacho|muchacha|reina|rey|corazón|amor|papi|mami|boss|man|dude|friend|honey|hon|pobre|dale|vale|and|just|muy|mal|so|look|yo|v[aá]monos|va|cocina|elvis|elvi|entonces|luego|ahora|ves|vea|diga|dime|d[ií]game|perm[ií]t[aeií]?me|permitime|veinte|diez|quince|treinta|dame|deme|[oó]rale|[aá]ndale|sale|vaya|mira|mire|m[aá]ndeme|m[aá]ndame|mande|oiga|oye|este|bueno|s[ií]|sip|no|nop|ya|aj[aá]|claro|qu[eé]|ser[ií]a|algo|est[aá]s?|esto|estoy|estamos|est[aá]n|bien|ahorita|horita)$/iu; // horacio1: "Está bien" is never a name
+const NOT_NAMES = /^(abra|abre|ya|cu[aá]nt[oa]s?|cu[aá]les|c[oó]mo|d[oó]nde|cu[aá]ndo|qui[eé]n(?:es)?|perd[oó]n(?:e|eme|ame)?|disculp[ae]|disc[uú]lp(?:e|a)(?:me|nos)?|permiso|what|how|where|when|who|which|ah|oh|eh|ey|uh|um|hmm|mmm+|mm+|hasta|aqu[ií]|uj[uú]|ah[ií]|cu[aá]l|cu[aá]nto|aja|aj[aá]|uy|ay|en|al|del|la|el|un|una|unos?|unas?|los|las|para|por|con|sin|de|a|son|s[eé]|apple|mexican[oa]?s?|mexican|american[oa]?s?|american|latin[oa]s?|hispan(?:ic|[oa]s?)|chicano|chicana|español|spanish|english|ingl[eé]s|vegetarian[oa]?|vegan[oa]?|pinto|refritos?|fried|berros|verdes?|rojos?|rojas?|rojo|roja|verde|blanco|blanca|negro|negra|grande|chico|chica|regular|normal(?:es)?|sencill[oa]s?|deluxe|dorada|doradas|doritas|duritas|volc[aá]n(?:es)?|comal|harina|ma[ií]z|arroz|rice|beans|frijoles|asada|pastor|bistec|steak|chicken|pollo|birria|menudo|tacos?|taquer[oa]s?|nachos?|flautas?|tostadas?|caguamas?|aguas?|tortillas?|quesadillas?|moles?|enchiladas?|tortas?|gorditas?|sopes?(?:asos?)?|burritos?|barbacoa|consom[eé]|platillo|caldo|pata|chorizo|carnitas|tripas?|cabeza|lengua|prensado|costillas?|buche|suadero|carnitas?|deshebrada|picadillo|alpastor|nopales|vegetal|campechana|duro|sorry|please|yes|yeah|welcome|bye|adiós|adios|hola|hello|hi|hey|esperame|espérame|sure|right|thanks|thank|mano|manito|amigo|amiga|joven|señor|señora|senor|senora|seño|jefe|jefa|compa|compadre|porfa|mija|mijo|nena|beb[eé]|mi\s*hijo|güero|guero|bro|buddy|sir|ma'?am|okey|okay|ok|gracias|muchas|de|nada|igualmente|please|porfa|bueno|perfecto|listo|pues|hermano|carnal|muchacho|muchacha|reina|rey|corazón|amor|papi|mami|boss|man|dude|friend|honey|hon|pobre|dale|vale|and|just|muy|mal|so|look|yo|v[aá]monos|va|cocina|elvis|elvi|entonces|luego|ahora|ves|vea|diga|dime|d[ií]game|perm[ií]t[aeií]?me|permitime|veinte|diez|quince|treinta|dame|deme|[oó]rale|[aá]ndale|sale|vaya|mira|mire|m[aá]ndeme|m[aá]ndame|mande|oiga|oye|este|bueno|s[ií]|sip|no|nop|ya|aj[aá]|claro|qu[eé]|ser[ií]a|algo|est[aá]s?|esto|estoy|estamos|est[aá]n|bien|ahorita|horita|tel[eé]fono|telefono|telephone|celular|phone)$/iu; // horacio1: "Está bien" is never a name. A phone word is never a name.
 // doritas1 (CA7901911): dish words are never a caller/order name. Exact tokens live in NOT_NAMES
 // (doritas/duritas/volcán(es), taquera, doradas). One-edit STT of a dish ("Dorita" ← doritas) is the same,
 // unless the caller actually identified themselves or answered the name ask.
@@ -887,7 +894,49 @@ function dropLeadingFiller(name: string): string {
   if (parts.length > 1 && /^(?:pero|pues|ves|vea|mira|oye|oiga|diga|dime)$/iu.test(parts[0])) return parts.slice(1).join(" ");
   return name;
 }
-export function nameFromTranscriptInfo(turns: Array<{ speaker: "caller" | "staff"; text: string }>): ReturnType<typeof nameFromTranscriptInfo0> {
+/** "la primera orden va a ser a nombre de X" / "otra orden para X" labels one sub-order, not the ticket. */
+function subOrderLabels(turns: Array<{ speaker: string; text: string }>): Set<string> {
+  const out = new Set<string>();
+  const add = (name: string) => { const n = cleanFirstName(name) || name; if (n && !NOT_NAMES.test(n) && !NOT_NAME.test(n)) out.add(foldName(n)); };
+  for (const t of turns) {
+    if (t.speaker !== "caller") continue;
+    const text = String(t.text || "");
+    for (const m of text.matchAll(/\b(?:primera|segunda|tercera|cuarta|otra|esta|esa|la)\s+orden\b[^.]{0,80}?\ba\s+nombre\s+de\s+(\p{Lu}[\p{L}'-]+)/giu)) add(m[1]);
+    for (const m of text.matchAll(/\b(?:primera|segunda|tercera|cuarta|otra|esta|esa|la)\s+orden\b[^.]{0,80}?\bpara\s+(\p{Lu}[\p{L}'-]+)/giu)) add(m[1]);
+    for (const m of text.matchAll(/\b(?:otra|segunda|tercera)\s+orden\s+(?:va\s+a\s+ser\s+)?para\s+(\p{Lu}[\p{L}'-]+)/giu)) add(m[1]);
+  }
+  return out;
+}
+/** Staff offers one name after a name question, and the caller agrees. A sub-order label is not that name. */
+function confirmedTicketName(turns: Array<{ speaker: "caller" | "staff"; text: string }>, skip: Set<string>): string | null {
+  let found: string | null = null;
+  for (let i = 0; i < turns.length; i++) {
+    if (turns[i].speaker !== "staff") continue;
+    const text = String(turns[i].text || "");
+    const recent = turns.slice(Math.max(0, i - 3), i).map((t) => t.text).join(" ");
+    if (!/\b(?:nombre|name|verdad)\b/iu.test(`${text} ${recent}`)) continue;
+    const names = [...text.matchAll(/\p{Lu}[\p{L}'-]{2,}/gu)].map((m) => m[0]).filter((n) => !NOT_NAMES.test(n) && !NOT_NAME.test(n) && !isFillerName(n) && !isOrderWord(n));
+    const unique = [...new Set(names.map((n) => foldName(n)))];
+    if (unique.length !== 1 || skip.has(unique[0])) continue;
+    if (text.length > 64 && !/\b(?:nombre|name|verdad)\b/iu.test(text)) continue;
+    const next = turns.slice(i + 1).find((t) => t.speaker === "caller");
+    if (!next || !/^(?:s[ií]|claro|aj[aá]|yes|yeah|yep|ok(?:ay)?)(?:\s*[,.]?\s*(?:perfecto|correcto|gracias))?[.!]?\s*$/iu.test(String(next.text || "").trim())) continue;
+    found = cleanFirstName(names.find((n) => foldName(n) === unique[0]) || names[0]) || names[0];
+  }
+  return found;
+}
+function dropSubOrderTicket(result: { name: string; thirdPerson: boolean; source: "staff-ask" | "vocative" | "volunteer" | "spelled"; group?: string[] } | null, turns: Array<{ speaker: "caller" | "staff"; text: string }>) {
+  const subs = subOrderLabels(turns);
+  const agreed = confirmedTicketName(turns, subs);
+  if (!result) return agreed ? { name: agreed, thirdPerson: false, source: "staff-ask" as const } : null;
+  const first = foldName(String(result.name).split(/\s+/)[0]);
+  if (!subs.has(first)) return result;
+  if (agreed && foldName(agreed) !== first) return { name: agreed, thirdPerson: false, source: "staff-ask" as const, ...(result.group ? { group: result.group } : {}) };
+  // A staff greeting or a name-question answer stays. Only a volunteered sub-order label is dropped.
+  if (subs.size >= 2 && result.source === "volunteer") return null;
+  return result;
+}
+function nameFromTranscriptCore(turns: Array<{ speaker: "caller" | "staff"; text: string }>): ReturnType<typeof nameFromTranscriptInfo0> {
   const ticket = volunteeredTicketName(turns);
   const lead = nameAfterLead(turns);
   const offered = confirmedOfferedName(turns);
@@ -908,6 +957,9 @@ export function nameFromTranscriptInfo(turns: Array<{ speaker: "caller" | "staff
   if (isFoodNameBlocked(r.name, r.source, turns) || isProductName(r.name, turns)) return ticket ? { name: dropLeadingFiller(ticket), thirdPerson: false, source: "volunteer" } : null;
   const kept = dropLeadingFiller(withoutStaffDiminutive(r.name, turns));
   return kept === r.name ? r : { ...r, name: kept };
+}
+export function nameFromTranscriptInfo(turns: Array<{ speaker: "caller" | "staff"; text: string }>): ReturnType<typeof nameFromTranscriptInfo0> {
+  return dropSubOrderTicket(nameFromTranscriptCore(turns), turns);
 }
 function nameFromTranscriptInfoG(turns: Array<{ speaker: "caller" | "staff"; text: string }>): ReturnType<typeof nameFromTranscriptInfo0> {
   const r = nameFromTranscriptInfoW(turns);

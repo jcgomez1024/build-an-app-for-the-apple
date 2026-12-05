@@ -1670,7 +1670,7 @@ export function applySaidMeat(cart: any[], turns: Turn[], menu: any[]): boolean 
     if (o) { m.option = o; changed = true; } else { l.elviNotes = [...(l.elviNotes || []), want]; changed = true; } }
   return changed;
 }
-const ASADOS_CALLER = /\b(?:chiles?|chilitos?)\b[^|]*\b(?:toread(?:it)?[oa]s?|asad(?:it)?[oa]s?)\b|\b(?:toread(?:it)?[oa]s?|asad(?:it)?[oa]s?)\b[^|]*\b(?:cebollas?|cebollitas?)\b|\bcebollas? y chiles?\b/; // "chilitos asaditos" is the same extra as "cebolla y chiles asados"
+const ASADOS_CALLER = /\b(?:chiles?|chilitos?)\b[^|]*\b(?:toread(?:it)?[oa]s?|asad(?:it)?[oa]s?)\b|\b(?:toread(?:it)?[oa]s?|asad(?:it)?[oa]s?)\b[^|]*\b(?:cebollas?|cebollitas?)\b|\bcebollas? y chiles?\b|\bonions?\b[^|]*\bpeppers?\b|\bpeppers?\b[^|]*\bonions?\b/; // "chilitos asaditos" is the same extra as "cebolla y chiles asados"
 const ASADOS_STAFF = /\bcebollas? y chiles? asados\b|\b(?:chiles )?toreados\b/;
 const YES = YES_LIST;
 export const asadosSideSaid = (turns: Turn[]) => turns.some((t, i) => t.speaker === "caller" && (ASADOS_CALLER.test(plain(t.text))
@@ -1682,7 +1682,7 @@ export function applyAsadosSide(cart: any[], turns: Turn[], menu: any[]): boolea
   const ex = menu.find((m) => (m.modifierGroups || []).some((g: any) => /^extras options$/i.test(g.name) && (g.options || []).some((o: any) => /^cebolla y chiles asados$/i.test(oname(o)))));
   if (!ex) return false;
   // andres-qco1: "seis paquetitos de chiles y cebolla asada" → qty 6
-  let qty = 1; for (const t of turns) { if (t.speaker !== "caller") continue; const m = plain(t.text).match(new RegExp(`\\b(${NUMW})\\s+(?:(?:paquet(?:it)?[oe]s|ordenes|ordenitas?|orders?|bolsitas?)\\s+)?(?:de\\s+)?(?:chil(?:es|itos?)|cebollas?|cebollitas?)\\b`)); if (m && numOf(m[1]) > 1 && numOf(m[1]) <= 12) qty = numOf(m[1]); }
+  let qty = 1; for (const t of turns) { if (t.speaker !== "caller") continue; const m = plain(t.text).match(new RegExp(`\\b(${NUMW})\\s+(?:(?:paquet(?:it)?[oe]s|ordenes|ordenitas?|orders?|bolsitas?)\\s+(?:of\\s+(?:the\\s+)?)?)?(?:de\\s+)?(?:chil(?:es|itos?)|cebollas?|cebollitas?|onions?|peppers?)\\b`)); if (m && numOf(m[1]) > 1 && numOf(m[1]) <= 12) qty = numOf(m[1]); }
   cart.push({ itemId: ex.id, quantity: qty, modifiers: [{ step: "Extras options", option: "Cebolla y Chiles Asados" }] }); return true;
 }
 /** Live: same three repairs on the turn's add/update actions (menu = input.menu). */

@@ -26,6 +26,7 @@ import { applySecondGroups } from "./second-groups.js";
 import { applyCarryover } from "./carryover.js";
 import { applyShadowDecisions } from "./approved-decisions.js";
 import { applyCaptureMustNot } from "./capture-must-not.js";
+import { applySpokenRepairs, spokenDelivery } from "./spoken-repairs.js";
 import { applyCorrections, correctionHolds } from "./corrections.js";
 import { applyIntentCart, recordAppliedRequest, reconcileCountedRequests, resolveConversationIntent } from "./conversation-intent.js";
 import { flagUnresolvedRequired, orderValidation } from "./offline-evidence.js";
@@ -644,6 +645,16 @@ export function rewriteCallerText(text: string): string {
   s = applyCodeAliases(s, "rewrite", "rw-20");
   // quesadillas fritas = the fried quesadilla (QD), same cue as doradas — not a street quesadilla and not Tacos Dorados
   s = applyCodeAliases(s, "rewrite", "rw-21");
+  // pajitas is fajitas. ground beef is picadillo. Bare beef / res is not.
+  s = s.replace(/\bpajitas\b/giu, "fajitas").replace(/\bpajita\b/giu, "fajita");
+  s = s.replace(/\bground\s+beef\b/giu, "picadillo");
+  // "square" is Squirt only when this turn is choosing that drink.
+  if (!/\b(?:payment|app|reader|plaza|box|plate|table|times)\b/iu.test(s)) {
+    const choosingSquare = /\b(?:un|una|el|la)\s+squares?\b/iu.test(s)
+      || /\bsquares?\s+(?:mejor|please|por favor)\b/iu.test(s)
+      || (/\b(?:a|the|one)\s+squares?\b/iu.test(s) && (s.length < 42 || /\b(?:mejor|please|por favor|soda|drink|refresco)\b/iu.test(s)));
+    if (choosingSquare) s = s.replace(/\bsquares?\b/giu, "squirt");
+  }
   // ca537a80: "sí, tiene quesadillas en aceite" → doradas order cue (not victor1 avail drop)
   s = applyCodeAliases(s, "rewrite", "rw-22");
   // ca537a80: ASR "Para la." (cut-off preparada) after style ask — bare fragment
@@ -8104,6 +8115,9 @@ export async function shadowOrderFromTurns(turns: CallTurn[], run: ShadowTurn) {
   const decided = applyShadowDecisions(cart as any[], origTurns as any, Array.isArray(menuEnd) ? menuEnd as any[] : []);
   if (Array.isArray(menuEnd) && applyCaptureMustNot(cart as any[], origTurns as any, menuEnd as any[]))
     steps.push({ source: "end-capture-must-not", heard: "kept the spoken item, variation, and count" });
+  if (Array.isArray(menuEnd) && applySpokenRepairs(cart as any[], origTurns as any, menuEnd as any[]))
+    steps.push({ source: "end-spoken-repairs", heard: "kept each spoken line" });
+  if (cart.length && spokenDelivery(origTurns as any)) fulfillment = "DELIVERY";
   if (decided.review && !(steps as any).reviewReason) (steps as any).reviewReason = decided.review;
   const reviewReason = (steps as any).reviewReason || null;
   const validation = reviewReason ? "unresolved" : orderValidation(cart as any[]);
