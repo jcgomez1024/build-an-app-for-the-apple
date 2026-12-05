@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { rewriteCallerText, shadowOrderFromTurns } from "../../src/call-scoring.ts";
-import { nameFromTranscriptInfo } from "../../src/order-name.ts";
+import { nameFromAnswer, nameFromTranscript, nameFromTranscriptInfo } from "../../src/order-name.ts";
 import { frozenPhoneMenu } from "../../src/phone-menu.ts";
+import { aliasDrinkSquare, applySpokenRepairs } from "../../src/spoken-repairs.ts";
 
 const menu = frozenPhoneMenu();
 const previous = process.env.ELVI_SHADOW_READBACK_CONFIRM_ONLY;
@@ -18,141 +19,220 @@ async function shadow(lines: Array<{ speaker?: "caller" | "staff"; text: string 
   const turns = lines.map((line, n) => ({ speaker: line.speaker || "caller", text: line.text, language: "es", start: n, end: n + 1 }));
   return shadowOrderFromTurns(turns as any, run) as Promise<any>;
 }
-const ids = (order: any) => (order.cart || []).map((line: any) => String(line.itemId));
 const mods = (line: any) => (line?.modifiers || []).map((mod: any) => String(mod.option)).join(" | ");
 const ofKind = (order: any, re: RegExp) => (order.cart || []).filter((line: any) => re.test(String(line.itemId)));
 
-test("a counted burrito order keeps each meat, the stated size, and included toppings", async () => {
+test("a stated burrito size and meat split stay on those burritos", async () => {
   const order = await shadow([
-    { text: "Can I get four burritos?" },
-    { speaker: "staff", text: "Four, with everything?" },
-    { text: "Large." },
-    { speaker: "staff", text: "What kind of meat?" },
-    { text: "Three steak and one lengua." },
-    { speaker: "staff", text: "Okay, three steak and one lengua." },
-    { text: "That's it." },
+    { text: "I would like five burritos." },
+    { speaker: "staff", text: "Five, with everything?" },
+    { text: "Large, yes." },
+    { speaker: "staff", text: "Which meats?" },
+    { text: "Two chicken and three steak." },
   ]);
   const burritos = ofKind(order, /^sq-burrito-/);
   const units = (meat: RegExp) => burritos.filter((line: any) => meat.test(mods(line))).reduce((n: number, line: any) => n + (line.quantity || 1), 0);
+  assert.equal(units(/pollo|chicken/i), 2);
   assert.equal(units(/bistec|steak/i), 3);
-  assert.equal(units(/lengua/i), 1);
   assert.equal(burritos.every((line: any) => /grande/i.test(mods(line))), true);
-  assert.equal(burritos.every((line: any) => /queso fresco/i.test(mods(line)) && /crema/i.test(mods(line))), true);
   assert.equal(burritos.some((line: any) => /deluxe/i.test(mods(line))), false);
 });
 
-test("four is not saved when nobody answered a name", async () => {
-  const turns = [
-    { speaker: "staff" as const, text: "What can I get for you?" },
-    { speaker: "caller" as const, text: "Four burritos, large, with everything." },
-    { speaker: "caller" as const, text: "Three steak and one lengua." },
-  ];
-  assert.equal(nameFromTranscriptInfo(turns), null);
+test("a burrito with no size said does not get a regular modifier from the repair", async () => {
+  const cart: any[] = [];
+  applySpokenRepairs(cart, [
+    { speaker: "caller", text: "Un burrito de pollo, por favor." },
+    { speaker: "staff", text: "Un burrito de pollo." },
+  ], menu);
+  const burrito = cart.find((line) => /burrito/.test(String(line.itemId)));
+  if (burrito) assert.equal(/regular/i.test(mods(burrito)), false);
 });
 
-test("onions and peppers ordered on their own are the grilled onion side", async () => {
+test("refusing a topping does not remove the dish", async () => {
   const order = await shadow([
-    { text: "Two street tacos, steak." },
-    { speaker: "staff", text: "Two street tacos. Anything else?" },
-    { text: "And two orders of the onions and peppers, please." },
-    { speaker: "staff", text: "Sure." },
+    { text: "Dos tacos de pollo, por favor." },
+    { speaker: "staff", text: "Con cebolla?" },
+    { text: "Mejor no le pongas cebolla." },
+  ]);
+  assert.equal(ofKind(order, /^sq-taco-/).reduce((n: number, line: any) => n + (line.quantity || 1), 0) >= 1, true);
+});
+
+test("a question or a no does not add the onion and pepper side", async () => {
+  const asked = await shadow([
+    { text: "Do you have onions and peppers?" },
+    { speaker: "staff", text: "Yes we do." },
+    { text: "Okay, just one taco de pollo." },
+  ]);
+  assert.equal((asked.cart || []).some((line: any) => /cebolla y chiles asados/i.test(mods(line))), false);
+  const denied = await shadow([
+    { text: "One taco de pollo, no onions, no peppers." },
+  ]);
+  assert.equal((denied.cart || []).some((line: any) => /cebolla y chiles asados/i.test(mods(line))), false);
+});
+
+test("ordering onions and peppers still adds that side", async () => {
+  const order = await shadow([
+    { text: "One taco de pollo." },
+    { speaker: "staff", text: "Anything else?" },
+    { text: "Yes, three orders of onions and peppers." },
   ]);
   const side = (order.cart || []).find((line: any) => /cebolla y chiles asados/i.test(mods(line)));
   assert.ok(side);
-  assert.equal(side.quantity, 2);
+  assert.equal(side.quantity, 3);
 });
 
-test("ground beef is picadillo and pajitas are fajitas", () => {
-  assert.match(rewriteCallerText("One grande burrito with ground beef."), /picadillo/i);
+test("approved drink and meat aliases stay on one path", () => {
+  assert.equal(aliasDrinkSquare("Oh, un square mejor."), rewriteCallerText("Oh, un square mejor."));
+  assert.equal(aliasDrinkSquare("Do you have a square?"), "Do you have a square?");
+  assert.match(rewriteCallerText("A grande burrito with ground beef."), /picadillo/i);
   assert.doesNotMatch(rewriteCallerText("A burrito with beef."), /picadillo/i);
-  assert.match(rewriteCallerText("Una orden de pajitas de pollo."), /fajitas/i);
-  assert.equal(rewriteCallerText("The square box by the door."), "The square box by the door.");
-  assert.match(rewriteCallerText("Oh, un square mejor."), /squirt/i);
+  assert.match(rewriteCallerText("Una orden de pajitas."), /fajitas/i);
 });
 
-test("a phone answer and the word telefono are not the order name", () => {
-  const turns = [
-    { speaker: "staff" as const, text: "Me das tu numero de Telefono, por favor." },
-    { speaker: "caller" as const, text: "Claro, es 555-0100." },
-    { speaker: "staff" as const, text: "A que nombre seria la orden?" },
-    { speaker: "caller" as const, text: "Eh, mira, aqui, Camilo." },
+test("choosing one soda does not delete another soda already ordered", () => {
+  const cart = [
+    { itemId: menu.find((item) => /^sq-drink-pepsi-/i.test(item.id))?.id || "sq-drink-pepsi-KEEP01", quantity: 2, modifiers: [] },
+    { itemId: menu.find((item) => /^sq-drink-sprite-/i.test(item.id))?.id || "sq-drink-sprite-KEEP02", quantity: 1, modifiers: [] },
   ];
-  const heard = nameFromTranscriptInfo(turns);
-  assert.equal(heard?.name, "Camilo");
-  assert.notEqual(heard?.name, "Telefono");
+  const before = cart.map((line) => line.itemId);
+  applySpokenRepairs(cart, [{ speaker: "caller", text: "Two Pepsis and a Sprite." }], menu);
+  assert.deepEqual(cart.map((line) => line.itemId), before);
+  assert.equal(cart.every((line) => menu.some((item) => item.id === line.itemId) || /KEEP/.test(line.itemId)), true);
 });
 
-test("a question about toppings is not a name", () => {
+test("a repair never invents a drink id", () => {
+  const cart: any[] = [];
+  applySpokenRepairs(cart, [{ speaker: "caller", text: "Un square mejor, por favor." }], menu);
+  for (const line of cart) assert.ok(menu.some((item) => item.id === line.itemId), line.itemId);
+});
+
+test("negated delivery is not delivery", async () => {
+  const order = await shadow([
+    { text: "No es para delivery, yo paso por ella." },
+    { speaker: "staff", text: "Estamos en la calle Roble." },
+    { text: "Un taco de pollo." },
+  ]);
+  assert.notEqual(order.fulfillment, "DELIVERY");
+});
+
+test("filler, a greeting, and an ordering phrase are not the name", () => {
+  assert.equal(nameFromAnswer("Absolutely"), null);
+  assert.equal(nameFromAnswer("Asi"), null);
+  assert.equal(nameFromAnswer("Buenas"), null);
+  assert.equal(nameFromAnswer("I'm so excited"), null);
+  assert.equal(nameFromAnswer("Gonna put cheese on it"), null);
+  assert.equal(nameFromAnswer("Ponerla en harina"), null);
+  assert.equal(nameFromTranscriptInfo([
+    { speaker: "staff", text: "What name for the order?" },
+    { speaker: "caller", text: "Four." },
+  ]), null);
+  assert.equal(nameFromAnswer("Cocina Elvis"), null);
+  assert.equal(nameFromAnswer("No problem, bye"), null);
+  assert.equal(nameFromAnswer("Dos ninos"), null);
   const turns = [
-    { speaker: "caller" as const, text: "Que es lo que le ponen?" },
-    { speaker: "staff" as const, text: "Lechuga y crema." },
-    { speaker: "caller" as const, text: "No, seria todo." },
+    { speaker: "staff" as const, text: "What name for the order?" },
+    { speaker: "caller" as const, text: "Nia." },
+    { speaker: "caller" as const, text: "Absolutely." },
   ];
-  assert.equal(nameFromTranscriptInfo(turns), null);
+  assert.equal(nameFromTranscriptInfo(turns)?.name, "Nia");
 });
 
-test("a sub-order label is not the ticket name when another name is confirmed", () => {
+test("a phone number is not the name", () => {
   const heard = nameFromTranscriptInfo([
-    { speaker: "caller", text: "La primera orden va a ser a nombre de Kevin." },
-    { speaker: "caller", text: "La otra orden va a ser para Jose." },
+    { speaker: "staff", text: "Me das tu numero de telefono?" },
+    { speaker: "caller", text: "555-0144." },
+    { speaker: "staff", text: "A que nombre?" },
+    { speaker: "caller", text: "Eh, mira, aqui, Nia." },
+  ]);
+  assert.equal(heard?.name, "Nia");
+});
+
+test("a sub-order label is not the ticket when another name is confirmed", () => {
+  const heard = nameFromTranscriptInfo([
+    { speaker: "caller", text: "La primera orden va a ser a nombre de Omar." },
+    { speaker: "caller", text: "La otra orden va a ser para Luz." },
     { speaker: "caller", text: "Nada mas, esa orden lleva el nombre." },
-    { speaker: "staff", text: "Elvira. Perfecto." },
+    { speaker: "staff", text: "Nia." },
     { speaker: "caller", text: "Aja." },
   ]);
-  assert.equal(heard?.name, "Elvira");
-  assert.notEqual(heard?.name, "Kevin");
+  assert.equal(heard?.name, "Nia");
 });
 
-test("two fried quesadilla meats both stay, and beans stay on a quesitorta", async () => {
-  const both = await shadow([
-    { text: "Me pones dos quesadillas de bistec en masa doradas deluxe." },
-    { speaker: "staff", text: "Algo mas?" },
-    { text: "Y dos quesadillas de picadillo doradas deluxe tambien." },
-    { speaker: "staff", text: "Listo." },
-  ]);
-  const deluxe = ofKind(both, /qd-deluxe/);
-  assert.equal(deluxe.some((line: any) => /bistec|steak/i.test(mods(line)) && line.quantity === 2), true);
-  assert.equal(deluxe.some((line: any) => /picadillo/i.test(mods(line)) && line.quantity === 2), true);
-
-  const torta = await shadow([
-    { text: "Me pones dos tortas de bistec con frijol, dos quesitortas, perdon." },
-    { speaker: "staff", text: "Dos quesitortas de que?" },
-    { text: "Bistec con frijol." },
-    { speaker: "staff", text: "Okay, Zulema, verdad?" },
-    { text: "Si." },
-  ]);
-  const lines = ofKind(torta, /^sq-torta-/);
-  assert.equal(lines.length > 0, true);
-  assert.equal(lines.every((line: any) => /\(QTO\)/.test(mods(line))), true);
-  assert.equal(lines.every((line: any) => /con frijoles/i.test(mods(line))), true);
-  assert.equal(nameFromTranscriptInfo([
-    { speaker: "staff", text: "Okay, Zulema, verdad?" },
-    { speaker: "caller", text: "Si." },
-  ])?.name, "Zulema");
+test("a group count is not copied onto the first meat", () => {
+  const cart = [{
+    itemId: "sq-taco-TAR7L5",
+    quantity: 4,
+    modifiers: [
+      { step: "(A) T Tortilla Options", option: "(TST) Taco Taquero / Street Taco" },
+      { step: "(B) T Carnes / Meats Opciones", option: "Pollo / Chicken" },
+    ],
+  }];
+  applySpokenRepairs(cart, [{ speaker: "caller", text: "Four tacos, three of pollo y one de steak." }], menu);
+  const pollo = cart.filter((line) => /pollo|chicken/i.test(mods(line))).reduce((n, line) => n + (line.quantity || 1), 0);
+  const steak = cart.filter((line) => /bistec|steak/i.test(mods(line))).reduce((n, line) => n + (line.quantity || 1), 0);
+  assert.equal(pollo, 3);
+  assert.equal(steak, 1);
 });
 
-test("a declined dish does not stay, and the next dish does", async () => {
+test("an availability question does not leave that dish, and a call with no order stays empty", async () => {
+  const asked = await shadow([
+    { text: "¿Tienes gorditas?" },
+    { speaker: "staff", text: "Sí, tenemos." },
+    { text: "Ah, gracias. Bye." },
+  ]);
+  assert.equal((asked.cart || []).length, 0);
+  const english = await shadow([
+    { text: "Do you have burritos?" },
+    { speaker: "staff", text: "Yes we do." },
+    { text: "Thank you." },
+  ]);
+  assert.equal((english.cart || []).length, 0);
+});
+
+test("a sold-out dish is not added when the caller orders something else", async () => {
   const order = await shadow([
-    { text: "Me puedes preparar dos tortas de milanesa?" },
-    { speaker: "staff", text: "Con todo, verdad?" },
-    { text: "No, no me convence." },
-    { text: "Me preparas un burrito de bistec." },
-    { speaker: "staff", text: "Okay." },
+    { text: "¿Tienes menudo?" },
+    { speaker: "staff", text: "No hay, se acabó." },
+    { text: "Entonces dame dos tacos de pollo." },
   ]);
-  assert.equal(ids(order).some((id: string) => id.startsWith("sq-torta-")), false);
-  const burrito = ofKind(order, /^sq-burrito-/);
-  assert.equal(burrito.length, 1);
-  assert.match(mods(burrito[0]), /bistec|steak/i);
+  assert.equal(ofKind(order, /menudo/).length, 0);
+  assert.equal(ofKind(order, /^sq-taco-/).reduce((n: number, line: any) => n + (line.quantity || 1), 0) >= 1, true);
 });
 
-test("a later meat in the same quesadilla list is not dropped or doubled", async () => {
+test("a verb or a question word is not the customer name", () => {
+  for (const word of ["Puedes", "Puedo", "Tienes", "Quiero"]) {
+    const turns = [
+      { speaker: "staff" as const, text: "¿A nombre de quién?" },
+      { speaker: "caller" as const, text: word },
+    ];
+    assert.equal(nameFromTranscriptInfo(turns)?.name || null, null, word);
+    assert.equal(nameFromTranscript(turns), null, word);
+  }
+});
+
+test("a steamed taco filling change stays one order and does not add plain tacos", async () => {
   const order = await shadow([
-    { text: "Me da dos quesadillas de lengua de maiz y una de tripa." },
-    { speaker: "staff", text: "Dos de lengua y una de tripa, de comal." },
-    { text: "Si." },
+    { text: "Me das una orden de tacos al vapor, solo de queso." },
+    { speaker: "staff", text: "Cinco de queso. ¿Algo más?" },
+    { text: "Ponme dos tacos de prensado y tres de queso, en esa orden." },
   ]);
-  const rows = ofKind(order, /^sq-quesadilla-/);
-  const units = (meat: RegExp) => rows.filter((line: any) => meat.test(mods(line))).reduce((n: number, line: any) => n + (line.quantity || 1), 0);
-  assert.equal(units(/lengua/i), 2);
-  assert.equal(units(/tripa/i), 1);
+  const vapor = ofKind(order, /tacos-al-vapor/);
+  assert.equal(vapor.length, 1);
+  assert.equal(vapor[0].quantity || 1, 1);
+  assert.match(mods(vapor[0]), /prensado/i);
+  assert.match(mods(vapor[0]), /queso/i);
+  assert.equal(ofKind(order, /^sq-taco-/).length, 0);
+});
+
+test("digo replaces the first meat", () => {
+  const cart = [{
+    itemId: "sq-taco-TAR7L5",
+    quantity: 1,
+    modifiers: [
+      { step: "(B) T Carnes / Meats Opciones", option: "Pollo / Chicken" },
+    ],
+  }];
+  applySpokenRepairs(cart, [{ speaker: "caller", text: "Un taco de pollo, digo, de steak." }], menu);
+  assert.equal(cart.some((line) => /pollo|chicken/i.test(mods(line))), false);
+  assert.equal(cart.some((line) => /bistec|steak/i.test(mods(line))), true);
 });

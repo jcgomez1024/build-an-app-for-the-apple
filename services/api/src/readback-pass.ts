@@ -312,7 +312,7 @@ const VFILL: Array<[RegExp, string, string]> = [[/^papas?$/iu, "Papas / Potatoes
   [/^prensados?$/iu, "Prensado / Pork", "prensado"], [/^pollo$/iu, "Pollo / Chicken", "pollo"], [/^queso$/iu, "Queso / Cheese", "queso"]];
 const VNUM: Record<string, number> = { un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, diez: 10 };
 const vn = (w: string) => VNUM[w.toLowerCase()] ?? (Number(w) || 0);
-const VPAIR = /\b(\d{1,2}|un[oa]?|dos|tres|cuatro|cinco)\s+(?:de\s+)?(papas?|frijol(?:es)?|prensados?|pollo|queso)\b/giu;
+const VPAIR = /\b(\d{1,2}|un[oa]?|dos|tres|cuatro|cinco)\s+(?:tacos?\s+)?(?:de\s+)?(papas?|frijol(?:es)?|prensados?|pollo|queso)\b/giu;
 const VPAIR2 = /\b(prensados?|papas?|frijol(?:es)?|pollo|queso)\s+(\d{1,2}|un[oa]?|dos|tres|cuatro|cinco)\b(?!\s+de)/giu;
 function vaporChunks(text: string): Array<Array<[string, number]>> | null {
   const pairs: Array<{ i: number; f: string; n: number }> = [];

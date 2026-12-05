@@ -80,6 +80,10 @@ export function nameFromAnswer(text: string): string | null {
   // A topping question ("lo que le ponen") and a phone-number answer are not names.
   if (/\b(?:lo\s+que\s+(?:le|se)\s+ponen|qu[eé]\s+(?:es\s+)?lo\s+que\s+le\s+ponen|what\s+(?:do\s+)?(?:you|they)\s+put)\b/iu.test(text)) return null;
   if (/\b(?:tel[eé]fonos?|telephones?|phone\s+numbers?|n[uú]mero\s+de\s+tel[eé]fono)\b/iu.test(text) && !/\b(?:me\s+llamo|mi\s+nombre\s+es|a\s+nombre\s+de|soy)\b/iu.test(text)) return null;
+  if (/\b(?:no problem|see you soon|thank you(?:\s+so much)?|can i do|dos\s+ni[nñ]os|two\s+kids)\b/iu.test(text) && !/\b(?:soy|me\s+llamo|mi\s+nombre|a\s+nombre\s+de)\b/iu.test(text)) return null;
+  if (/^\s*(?:cocina\s+elvis|absolutely|as[ií]|buenas?|excited|okay|ok|bueno|[aá]ndale)[.!]?\s*$/iu.test(text)) return null;
+  if (/^\s*(?:(?:eh|um|ah|oh|ok(?:ay)?|bueno|pues|este|s[ií])[,.\s]+)*(?:puedes?|puedo|tienes?|tienen|tiene|quiero|quisiera)[.!?]?\s*$/iu.test(text) && !/\b(?:soy|me\s+llamo|mi\s+nombre)\b/iu.test(text)) return null;
+  if (/\b(?:so\s+)?excited\b/iu.test(text) && !/\b(?:soy|llamo|nombre)\b/iu.test(text)) return null;
   if (/^\s*\+?\d[\d\s().-]{6,}\s*$/.test(String(text || ""))) return null;
   let s = String(text || "").trim();
   // josh3 (CA1fb72332): "No, that's all." / "That s all" / "that'll be all" is a closing, never a name; "that's all. Josh." → Josh
@@ -216,6 +220,8 @@ export function nameFromAnswer(text: string): string | null {
   while (words.length > 1 && leadFiller.test(words[0])) words.shift();
   if (words.length > 1 && /^(?:in|on|at|the|en|de|del|por|con|for|from|to)$/iu.test(words[0])) return null;
   if (!words.length || words.length > 3) return null;
+  // An ordering phrase ("ponerla en…", "gonna put…") is not a person.
+  if (words.some((w) => /^(?:ponerla|ponerlo|ponla|ponlo|poner|pongan|gonna|put|putting)$/iu.test(w))) return null;
   // callback1: "era para unos, para…" / "unos para" = relay/pickup-for-others, never caller identity
   if (/\b(?:era|es|ser[ií]a)\s+para\s+unos?\b/iu.test(s) || /^unos?\s+para\b/iu.test(s) || /^para\s+unos?\b/iu.test(s)) return null;
   if (words.some((w) => /^(unos?|unas?)$/iu.test(w)) && words.some((w) => /^para$/iu.test(w))) return null;
@@ -413,7 +419,7 @@ export function rememberHeardNameIfNone(phone: string, name: string): boolean {
 }
 
 // sopesaso1: staff calling the caller by name at the close ("dame veinte, Martín", "gracias, Ana"). Not vocatives.
-const NOT_NAMES = /^(abra|abre|ya|cu[aá]nt[oa]s?|cu[aá]les|c[oó]mo|d[oó]nde|cu[aá]ndo|qui[eé]n(?:es)?|perd[oó]n(?:e|eme|ame)?|disculp[ae]|disc[uú]lp(?:e|a)(?:me|nos)?|permiso|what|how|where|when|who|which|ah|oh|eh|ey|uh|um|hmm|mmm+|mm+|hasta|aqu[ií]|uj[uú]|ah[ií]|cu[aá]l|cu[aá]nto|aja|aj[aá]|uy|ay|en|al|del|la|el|un|una|unos?|unas?|los|las|para|por|con|sin|de|a|son|s[eé]|apple|mexican[oa]?s?|mexican|american[oa]?s?|american|latin[oa]s?|hispan(?:ic|[oa]s?)|chicano|chicana|español|spanish|english|ingl[eé]s|vegetarian[oa]?|vegan[oa]?|pinto|refritos?|fried|berros|verdes?|rojos?|rojas?|rojo|roja|verde|blanco|blanca|negro|negra|grande|chico|chica|regular|normal(?:es)?|sencill[oa]s?|deluxe|dorada|doradas|doritas|duritas|volc[aá]n(?:es)?|comal|harina|ma[ií]z|arroz|rice|beans|frijoles|asada|pastor|bistec|steak|chicken|pollo|birria|menudo|tacos?|taquer[oa]s?|nachos?|flautas?|tostadas?|caguamas?|aguas?|tortillas?|quesadillas?|moles?|enchiladas?|tortas?|gorditas?|sopes?(?:asos?)?|burritos?|barbacoa|consom[eé]|platillo|caldo|pata|chorizo|carnitas|tripas?|cabeza|lengua|prensado|costillas?|buche|suadero|carnitas?|deshebrada|picadillo|alpastor|nopales|vegetal|campechana|duro|sorry|please|yes|yeah|welcome|bye|adiós|adios|hola|hello|hi|hey|esperame|espérame|sure|right|thanks|thank|mano|manito|amigo|amiga|joven|señor|señora|senor|senora|seño|jefe|jefa|compa|compadre|porfa|mija|mijo|nena|beb[eé]|mi\s*hijo|güero|guero|bro|buddy|sir|ma'?am|okey|okay|ok|gracias|muchas|de|nada|igualmente|please|porfa|bueno|perfecto|listo|pues|hermano|carnal|muchacho|muchacha|reina|rey|corazón|amor|papi|mami|boss|man|dude|friend|honey|hon|pobre|dale|vale|and|just|muy|mal|so|look|yo|v[aá]monos|va|cocina|elvis|elvi|entonces|luego|ahora|ves|vea|diga|dime|d[ií]game|perm[ií]t[aeií]?me|permitime|veinte|diez|quince|treinta|dame|deme|[oó]rale|[aá]ndale|sale|vaya|mira|mire|m[aá]ndeme|m[aá]ndame|mande|oiga|oye|este|bueno|s[ií]|sip|no|nop|ya|aj[aá]|claro|qu[eé]|ser[ií]a|algo|est[aá]s?|esto|estoy|estamos|est[aá]n|bien|ahorita|horita|tel[eé]fono|telefono|telephone|celular|phone)$/iu; // horacio1: "Está bien" is never a name. A phone word is never a name.
+const NOT_NAMES = /^(puedes?|puedo|tienes?|tienen|tiene|quiero|quisiera|abra|abre|ya|cu[aá]nt[oa]s?|cu[aá]les|c[oó]mo|d[oó]nde|cu[aá]ndo|qui[eé]n(?:es)?|perd[oó]n(?:e|eme|ame)?|disculp[ae]|disc[uú]lp(?:e|a)(?:me|nos)?|permiso|what|how|where|when|who|which|ah|oh|eh|ey|uh|um|hmm|mmm+|mm+|hasta|aqu[ií]|uj[uú]|ah[ií]|cu[aá]l|cu[aá]nto|aja|aj[aá]|uy|ay|en|al|del|la|el|un|una|unos?|unas?|los|las|para|por|con|sin|de|a|son|s[eé]|apple|mexican[oa]?s?|mexican|american[oa]?s?|american|latin[oa]s?|hispan(?:ic|[oa]s?)|chicano|chicana|español|spanish|english|ingl[eé]s|vegetarian[oa]?|vegan[oa]?|pinto|refritos?|fried|berros|verdes?|rojos?|rojas?|rojo|roja|verde|blanco|blanca|negro|negra|grande|chico|chica|regular|normal(?:es)?|sencill[oa]s?|deluxe|dorada|doradas|doritas|duritas|volc[aá]n(?:es)?|comal|harina|ma[ií]z|arroz|rice|beans|frijoles|asada|pastor|bistec|steak|chicken|pollo|birria|menudo|tacos?|taquer[oa]s?|nachos?|flautas?|tostadas?|caguamas?|aguas?|tortillas?|quesadillas?|moles?|enchiladas?|tortas?|gorditas?|sopes?(?:asos?)?|burritos?|barbacoa|consom[eé]|platillo|caldo|pata|chorizo|carnitas|tripas?|cabeza|lengua|prensado|costillas?|buche|suadero|carnitas?|deshebrada|picadillo|alpastor|nopales|vegetal|campechana|duro|sorry|please|yes|yeah|welcome|bye|adiós|adios|hola|hello|hi|hey|esperame|espérame|sure|right|thanks|thank|mano|manito|amigo|amiga|joven|señor|señora|senor|senora|seño|jefe|jefa|compa|compadre|porfa|mija|mijo|nena|beb[eé]|mi\s*hijo|güero|guero|bro|buddy|sir|ma'?am|okey|okay|ok|gracias|muchas|de|nada|igualmente|please|porfa|bueno|perfecto|listo|pues|hermano|carnal|muchacho|muchacha|reina|rey|corazón|amor|papi|mami|boss|man|dude|friend|honey|hon|pobre|dale|vale|and|just|muy|mal|so|look|yo|v[aá]monos|va|cocina|elvis|elvi|entonces|luego|ahora|ves|vea|diga|dime|d[ií]game|perm[ií]t[aeií]?me|permitime|veinte|diez|quince|treinta|dame|deme|[oó]rale|[aá]ndale|sale|vaya|mira|mire|m[aá]ndeme|m[aá]ndame|mande|oiga|oye|este|bueno|s[ií]|sip|no|nop|ya|aj[aá]|claro|qu[eé]|ser[ií]a|algo|est[aá]s?|esto|estoy|estamos|est[aá]n|bien|ahorita|horita|tel[eé]fono|telefono|telephone|celular|phone|absolutely|absolute|as[ií]|excited|excitement|buenas?|gonna|ponerla|ponerlo|ponla|ponlo|problem|soon|thank|thanks|ni[nñ]os?|kids?)$/iu; // horacio1: "Está bien" is never a name. A phone word, a greeting, an exclamation, or an ordering phrase is never a name.
 // doritas1 (CA7901911): dish words are never a caller/order name. Exact tokens live in NOT_NAMES
 // (doritas/duritas/volcán(es), taquera, doradas). One-edit STT of a dish ("Dorita" ← doritas) is the same,
 // unless the caller actually identified themselves or answered the name ask.
@@ -548,6 +554,10 @@ export function deniedVocative(turns: Array<{ speaker: "caller" | "staff"; text:
   return turns.some((t, i) => t.speaker === "staff" && re.test(t.text) && DENY_NAME.test(turns.slice(i + 1).find((u) => u.speaker === "caller")?.text || ""))
     && !turns.some((t) => t.speaker === "caller" && new RegExp(`\\b(?:soy|me\\s+llamo|i'?m|my\\s+name\\s+is|this\\s+is|habla)\\s+${esc}\\b`, "iu").test(t.text));
 }
+function shopOrAckVocative(word: string): boolean {
+  const w = word.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  return /^(?:asi|aja|cocin|elvis|elvi|puedes?|puedo|tienes?|tienen|tiene|quiero|quisiera)$/iu.test(w);
+}
 function nameFromStaffVocativeRaw(turns: Array<{ speaker: "caller" | "staff"; text: string }>): string | null {
   // luke1 (CA661a30): staff close "Okay, okay, look," = ASR for returning caller Luke (ticket name)
   // cacc9783 (Tabby): staff "Okay, and" is conjunction filler (NOT_NAMES and) — never order_name And
@@ -561,6 +571,7 @@ function nameFromStaffVocativeRaw(turns: Array<{ speaker: "caller" | "staff"; te
         const n = cleanFirstName("Luke");
         if (n) return n;
       }
+      if (shopOrAckVocative(w)) return null;
       if (!skipVocativeToken(w)) {
         const n = cleanFirstName(w);
         if (n) return n;
@@ -572,6 +583,7 @@ function nameFromStaffVocativeRaw(turns: Array<{ speaker: "caller" | "staff"; te
     if (turn.speaker !== "staff") continue;
     for (const m of turn.text.matchAll(/(?:Buenas\s+(?:tardes|días|noches)|ahora\s+s[ií]|a\s+ver(?:\s+ahora\s+s[ií])?)[,]?\s+(\p{Lu}[\p{Ll}áéíóúñ]+)(?=\s*[,.]|\s|$)/gu)) {
       const w = m[1];
+      if (shopOrAckVocative(w)) return null;
       if (skipVocativeToken(w)) continue;
       const n = cleanFirstName(w);
       if (n) return n;
@@ -583,6 +595,7 @@ function nameFromStaffVocativeRaw(turns: Array<{ speaker: "caller" | "staff"; te
     if (turns[i].speaker !== "staff") continue;
     for (const m of turns[i].text.matchAll(/(?:^|[¿?\s.!])(\p{Lu}[\p{Ll}áéíóúñ]+)\s*,\s*¿?\s*verdad\s*\??/gu)) {
       const w = m[1];
+      if (shopOrAckVocative(w)) return null;
       if (skipVocativeToken(w)) continue;
       if (isKitchenVocativeHit(turns[i].text, w)) continue; // ca39e2bb kitchen shout
       const n = cleanFirstName(w);
@@ -593,6 +606,7 @@ function nameFromStaffVocativeRaw(turns: Array<{ speaker: "caller" | "staff"; te
     if (turns[i].speaker !== "staff") continue;
     for (const m of turns[i].text.matchAll(/,\s*(\p{Lu}[\p{Ll}áéíóúñ]+)(?=\s*[.!?]|\s*$)/gu)) { // cleanup1: not before a comma
       const w = m[1];
+      if (shopOrAckVocative(w)) return null;
       if (skipVocativeToken(w)) continue;
       if (isKitchenVocativeHit(turns[i].text, w)) continue; // ca39e2bb kitchen shout
       const n = cleanFirstName(w);
@@ -601,6 +615,7 @@ function nameFromStaffVocativeRaw(turns: Array<{ speaker: "caller" | "staff"; te
     // victor1: "Víctor, okey, Víctor, te tengo…" — name leads the staff turn
     for (const m of turns[i].text.matchAll(/(?:^|[¿?\s.!])(\p{Lu}[\p{Ll}áéíóúñ]+)\s*,/gu)) {
       const w = m[1];
+      if (shopOrAckVocative(w)) return null;
       if (skipVocativeToken(w)) continue;
       if (isKitchenVocativeHit(turns[i].text, w)) continue; // ca39e2bb kitchen shout
       const n = cleanFirstName(w);
@@ -635,7 +650,11 @@ function streetTokensFromTurns(turns: Array<{ speaker: string; text: string }>):
 }
 
 /** Listen-only name: answer to "¿a nombre de quién?" first, else staff addressing the caller by name. */
-export const nameFromTranscript = (turns: Array<{ speaker: "caller" | "staff"; text: string }>) => nameFromStaffAsk(turns) || nameFromStaffVocative(turns);
+const VERB_NAME = /^(?:puedes?|puedo|tienes?|tienen|tiene|quiero|quisiera)$/iu;
+export const nameFromTranscript = (turns: Array<{ speaker: "caller" | "staff"; text: string }>) => {
+  const heard = nameFromStaffAsk(turns) || nameFromStaffVocative(turns);
+  return heard && VERB_NAME.test(heard.split(/\s+/)[0]) ? null : heard;
+};
 /** name3p2: same, plus whether the caller gave it in the third person (then it must not be saved to their phone). */
 /** eesha1 (CA9724e1): the caller spelling a name ("two Es, S H A" / "double E S H A" / "E-E-S-H-A") beats how staff says it (Isha). */
 export function spelledNameFromCall(turns: Array<{ speaker: "caller" | "staff"; text: string }>): string | null {
@@ -952,6 +971,7 @@ function nameFromTranscriptCore(turns: Array<{ speaker: "caller" | "staff"; text
   if (!r && offered && !isProductName(offered, turns)) return { name: offered, thirdPerson: false, source: "staff-ask" };
   if (!r) return null;
   const first = String(r.name).split(/\s+/)[0].replace(/[.,!?¡¿]+/g, "");
+  if (VERB_NAME.test(first)) return null;
   if (GOODBYE_NAME.test(first)) return offered && !isProductName(offered, turns) ? { name: offered, thirdPerson: false, source: "staff-ask" } : (ticket ? { name: ticket, thirdPerson: false, source: "volunteer" } : null);
   // doritas1: food words and close STT of them are not the saved name when the caller never self-identified.
   if (isFoodNameBlocked(r.name, r.source, turns) || isProductName(r.name, turns)) return ticket ? { name: dropLeadingFiller(ticket), thirdPerson: false, source: "volunteer" } : null;
