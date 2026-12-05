@@ -1532,6 +1532,21 @@ export function isFillerName(name: string): boolean {
   const f = String(name || "").toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[^a-z ]/g, "").trim();
   return FOOD_STAFF_WORD.test(f) || /^(?:serian?|seria|son|seran?|es|eso|esto|entonces|total|cuanto|cuantos|listo|muy bien|perfecto|claro|gracias|okey|okay|ok|amables?|favor|porfa|porfavor|solamente|solo|nomas|nada mas|pues|bueno|este|mire|oye|cierto|ciertos?|verdad|seguro|exacto|correcto|neta|vale|sale|simon|orale|andale|actitud|disculpe?|perdon|oiga|joven|senorita|senora|senor|amigo|amiga)$/.test(f) || /^(?:perm[ei]t[aei]?me(?:lo)?|permita(?:me)?|permiso|espere(?:me)?|esperame|espera|aguanta(?:me)?|aguantame|deja(?:me)?|dejame|dejeme|un momento|momentito|ahorita|orale|sale|va|vale|mano|joven|oiga|oye|senor|senora|amigo|amiga|compa|jefe|jefa|mija|mijo|hold on|one moment|one sec)$/.test(f);
 }
+/** A yes anywhere in the reply confirms the proposed name. A denial, or a different name in its place, does not. */
+function confirmsProposedName(reply: string, name: string): boolean {
+  const text = String(reply || "").trim();
+  if (!text) return false;
+  const folded = text.normalize("NFD").replace(/\p{M}/gu, "");
+  if (/^\s*(?:no|nop|nope)\b/iu.test(folded)) return false;
+  const yes = /(?:^|[^\p{L}])(?:s[ií]|sip|claro|correcto|as[ií]\s+es|exacto|aj[aá]|yes|yeah|yep|yup|correct|that'?s\s+right|right|sure|ok(?:ay)?)(?![\p{L}])/iu;
+  if (!yes.test(text) && !yes.test(folded)) return false;
+  const other = (word: string) => foldName(word) !== foldName(name) && !isFillerName(word) && !NOT_NAMES.test(word) && !NOT_NAME.test(word) && !isNumberName(word);
+  const named = [...text.matchAll(/(?:soy|me\s+llamo|mi\s+nombre\s+es|my\s+name\s+is|it'?s|es)\s+(\p{Lu}[\p{L}'’-]{2,})/giu)].map((hit) => hit[1]).filter(other);
+  if (named.length) return false;
+  const rest = folded.replace(/(?:^|[^\p{L}])(?:si|sip|claro|correcto|asi\s+es|exacto|aja|yes|yeah|yep|yup|correct|that'?s\s+right|right|sure|ok(?:ay)?|esta|bien|gracias|por|favor|oiga|oye)(?![\p{L}])/giu, " ").replace(/[^a-z\s]/g, " ").replace(/\s+/g, " ").trim();
+  const leftover = [...text.matchAll(/\p{Lu}[\p{L}'’-]{2,}/gu)].map((hit) => hit[0]).filter(other);
+  return !(leftover.length && rest.split(" ").filter(Boolean).length <= leftover.length + 1);
+}
 /** Staff proposes a name as a bare question ("¿Acevedo?") and the caller says yes → that name. */
 export function staffProposedName(turns: Array<{ speaker: "caller" | "staff"; text: string }>): string | null {
   for (let i = 0; i < turns.length - 1; i++) { const t = turns[i]; if (t.speaker !== "staff") continue;
@@ -1543,10 +1558,7 @@ export function staffProposedName(turns: Array<{ speaker: "caller" | "staff"; te
     const name = m[1]; if (isFillerName(name) || NOT_NAME.test(name) || NOT_NAMES.test(name) || NOT_STAFF_NAME.test(name) || isNumberName(name)) continue;
     if (/^(?:Comal|Harina|Bistec|Pastor|Delivery|Domicilio|Pickup|Mande|Cu[aá]ntos?|Cu[aá]ntas?|Qu[eé]|D[oó]nde|Adónde|Ad[oó]nde|Algo|Nada|Verdad|Seguro|Preparadas?|Doradas?|Regulares?|Okay|Bueno|Listo|Everything|Anything|Something|Nombre|Name)$/i.test(name.split(/\s+/)[0])) continue;
     const nx = turns.slice(i + 1).find((x) => x.speaker === "caller");
-    const reply = String(nx?.text || "").trim();
-    const foldedReply = reply.normalize("NFD").replace(/\p{M}/gu, "");
-    const affirms = YES.test(reply) || /^(?:am|um|uh|eh|ah)\s*,?\s*(?:s[ií]|yes|yeah)\b/iu.test(foldedReply) || (/(?:^|\s)(?:si|yes|yeah|yep)\b/iu.test(foldedReply) && !/\b(?:taco|quesadilla|gordita|burrito|orden|order)\b/iu.test(foldedReply));
-    if (nx && affirms && reply.split(/\s+/).length <= 12) return name; }
+    if (nx && confirmsProposedName(String(nx.text || ""), name)) return name; }
   return null;
 }
 
