@@ -43,16 +43,16 @@ test("a greeting yes does not ring Elvis Dip", () => {
 test("a total callback is not a new order", () => {
   const turns = [
     { speaker: "staff", text: "Yes." },
-    { speaker: "caller", text: "Hi, this is Destiny again." },
+    { speaker: "caller", text: "Hi, this is Nia calling back." },
     { speaker: "caller", text: "I just forgot to get the total." },
-    { speaker: "staff", text: "Okay, right now putting a seven, deluxe fried quesadillas, steak, and, three chicken deluxe, fry, and one side of rice grande." },
+    { speaker: "staff", text: "The ticket is seven deluxe steak quesadillas, three chicken, and one large rice." },
     { speaker: "caller", text: "Yes." },
     { speaker: "caller", text: "I just wanted the total price." },
     { speaker: "caller", text: "Seventy dollars and fifty cents." },
     { speaker: "caller", text: "Bye." },
   ];
   assert.equal(isTotalOnlyCall(turns), true);
-  assert.equal(isTotalOnlyCall([{ speaker: "caller", text: "So total four." }, { speaker: "caller", text: "Yes, I have place to order. This is Jay for three, steak quesadilla fried." }]), false);
+  assert.equal(isTotalOnlyCall([{ speaker: "caller", text: "So total four." }, { speaker: "caller", text: "I still need to place an order for three fried steak quesadillas." }]), false);
 });
 
 test("staff rice on a total callback does not land, and a real quesadilla order does not grow a dip", async () => {

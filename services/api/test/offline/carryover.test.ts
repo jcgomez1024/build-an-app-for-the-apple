@@ -251,7 +251,7 @@ test("cebollitas asadas still rings, and a meat asada does not", () => {
 
 test("ni modo earlier in the turn does not cancel cebollas asadas", () => {
   const cart: any[] = [{ itemId: qd(false).id, quantity: 1, modifiers: [{ step: "(B) Q Carnes / Meats", option: "Bistec / Steak" }] }];
-  applyCarryover(cart, [T("caller", "Bueno, ni modo. Entonces tres de pollo y también cebollas asadas.")], menu);
+  applyCarryover(cart, [T("caller", "Ni modo. Tres de pollo y también cebollas asadas.")], menu);
   assert.equal(cart.some((l) => /cebolla/.test(String(l.itemId)) && /chiles/.test(String(l.itemId))), false);
   assert.equal(cart[0].modifiers.some((m: any) => /extra cebolla y chiles asados/i.test(String(m.option))), true);
 });

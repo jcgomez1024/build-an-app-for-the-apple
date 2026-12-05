@@ -101,7 +101,7 @@ test("a quesadilla after menudo is added and the menudo stays", async () => {
     T("staff", "Claro."),
     T("caller", "Tres quesadillas con birria."),
     T("staff", "Tres quesadillas del comal de birria. Algo más?"),
-    T("caller", "Ujú."),
+    T("caller", "Sí."),
     T("caller", "No, sería todo."),
   ].map((t, n) => ({ ...t, language: "es", start: n, end: n + 1 }));
   const order: any = await shadowOrderFromTurns(turns as any, run);

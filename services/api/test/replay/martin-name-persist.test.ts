@@ -7,15 +7,16 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { readFileSync } from "node:fs";
-
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "martin-name-"));
 process.env.ELVI_CALLERS_FILE = path.join(dir, "callers.json");
 const mem = await import("../../src/caller-memory.ts");
 const on = await import("../../src/order-name.ts");
 
-const d = JSON.parse(readFileSync(new URL("../fixtures/CA0655b2-martin-pozole1.json", import.meta.url), "utf8"));
-const correction = d.turns.filter((t: { text: string }) => t.text !== "Martín." && t.text !== "Sí.");
+const correction = [
+  { speaker: "caller" as const, text: "Quiero tres pozoles para recoger." },
+  { speaker: "staff" as const, text: "¿Al nombre de Luis?" },
+  { speaker: "caller" as const, text: "No, perdón, Martín." },
+];
 const EMPTY = "2165550198";
 const HAS_LUIS = "2165550199";
 

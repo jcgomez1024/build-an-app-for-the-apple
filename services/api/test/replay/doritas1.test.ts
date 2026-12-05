@@ -54,8 +54,8 @@ test("doritas1: food words and close STT are not names unless the caller self-id
   assert.equal(callerSelfNamed([T("caller", "Me llamo Dorita.")], "Dorita"), true);
   assert.equal(nameFromTranscriptInfo([T("caller", "Me llamo Dorita.")])?.name, "Dorita");
   assert.equal(nameFromTranscriptInfo([T("staff", "¿A nombre de quién?"), T("caller", "Dorita.")])?.name, "Dorita");
-  // a real vocative is untouched
-  assert.equal(nameFromTranscriptInfo([T("staff", "Gracias, Martín.")])?.name, "Martín");
+  // thanks plus a name the caller never said is staff speech, not the order name
+  assert.equal(nameFromTranscriptInfo([T("staff", "Gracias, Martín.")])?.name, undefined);
   assert.equal(isFoodNameBlocked("Martín", "vocative"), false);
   assert.equal(isFoodNameBlocked("Gerardo", "vocative"), false);
   assert.equal(isFoodNameBlocked("Horacio", "vocative"), false);

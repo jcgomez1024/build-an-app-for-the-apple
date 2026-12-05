@@ -78,7 +78,7 @@ export function isRejectedNameToken(word: string): boolean {
   const token = foldName(word).replace(/[^a-z0-9]/g, "");
   if (!token) return true;
   if (/^\d+$/.test(token) || NUMBER_WORD.test(token)) return true;
-  if (/^(?:quier(?:o|es|e|en|emos)|quisier(?:a|as|an|amos)|pid(?:o|es|e|en|emos)|pong(?:o|as|a|an|amos|ame)|pon(?:er|me|ga|gas|le)|dame|deme|danos|mand(?:o|as|a|an|ame|ar)|tra(?:e|es|en|eme)|traig(?:o|as|a|an)|teng(?:o|as|amos)|tien(?:e|es|en)|pued(?:o|es|e|en|a)|podemos|podr(?:ia|ias)|gust(?:a|an|aria)|orden(?:o|as|a|ar|en)|hag(?:o|as|a|an)|haz(?:me|lo)?|want(?:s|ed)?|need(?:s|ed)?|give|gimme|gets?)$/.test(token)) return true;
+  if (/^(?:quier(?:o|es|e|en|emos)|quisier(?:a|as|an|amos)|necesit(?:o|as|a|an|amos)|pid(?:o|es|e|en|emos)|pong(?:o|as|a|an|amos|ame|ale)|pon(?:er|me|ga|gas|le)|dame|deme|danos|mand(?:o|as|a|an|ame|ar)|tra(?:e|es|en|eme)|traig(?:o|as|a|an|ame)|teng(?:o|as|amos)|tien(?:e|es|en)|pued(?:o|es|e|en|a)|podemos|podr(?:ia|ias)|gust(?:a|an|aria)|orden(?:o|as|a|ar|en)|hag(?:o|as|a|an)|haz(?:me|lo)?|want(?:s|ed)?|need(?:s|ed)?|give|gimme|gets?)$/.test(token)) return true;
   if (/^(?:bye|adios|chao|ciao|gracias|thanks|luego)$/.test(token)) return true;
   if (/^(?:ok|okay|aja|wow|yay|ay|uy|oh|ah|eh|um|bueno|perfecto|claro|sale|andale|orale|listo|vale|sip)$/.test(token)) return true;
   return false;
@@ -105,6 +105,8 @@ export function isOrderOnlyName(name: string, now = Date.now()): boolean { const
 const CLOSING_LEAD = /^[\s,.!]*(?:(?:no|nope|nah|yes|yeah|ok(?:ay)?|um+|uh+)[\s,.!]+)*(?:that(?:'|’|\s)?s\s+(?:all|it|everything)|that(?:'|’)?ll\s+be\s+(?:all|it)|that\s+will\s+be\s+(?:all|it)|that\s+is\s+(?:all|it)|(?:eso\s+)?(?:es|ser[ií]a|ser[aá])\s+todo|nothing\s+else|nada\s+m[aá]s)(?:\s+for\s+(?:now|me|today))?(?:\s*,?\s*(?:thanks?|thank\s+you|gracias))?[\s,.!]*/iu;
 const CLOSING_WORD = /^(?:that(?:'|’)?s?|thats|that'll|all|it|everything|todo)(?:\s+(?:s|all|it|be))*\s*[.!]?$/iu;
 export function nameFromAnswer(text: string): string | null {
+  const corrected = String(text || "").match(/\bperd[oó]n(?:eme)?\b[,:\s]+(.+)$/iu);
+  if (corrected) text = corrected[1];
   // A topping question ("lo que le ponen") and a phone-number answer are not names.
   if (/\b(?:lo\s+que\s+(?:le|se)\s+ponen|qu[eé]\s+(?:es\s+)?lo\s+que\s+le\s+ponen|what\s+(?:do\s+)?(?:you|they)\s+put)\b/iu.test(text)) return null;
   if (/\b(?:tel[eé]fonos?|telephones?|phone\s+numbers?|n[uú]mero\s+de\s+tel[eé]fono)\b/iu.test(text) && !/\b(?:me\s+llamo|mi\s+nombre\s+es|a\s+nombre\s+de|soy)\b/iu.test(text)) return null;
@@ -114,8 +116,7 @@ export function nameFromAnswer(text: string): string | null {
     if (isCountName(text)) return null;
     const tokens = String(text || "").trim().split(/\s+/);
     const lead = tokens[0]?.replace(/[.,!?¡¿]+/g, "") || "";
-    const bareNumber = /^\d+$/.test(foldName(lead).replace(/[^a-z0-9]/g, "")) || NUMBER_WORD.test(foldName(lead).replace(/[^a-z]/g, ""));
-    if (lead && tokens.length <= 4 && isRejectedNameToken(lead) && !bareNumber && !/\b(?:soy|me\s+llamo|mi\s+nombre|a\s+nombre\s+de)\b/iu.test(text)) return givenNameIn(text);
+    if (lead && tokens.length <= 4 && isRejectedNameToken(lead) && !/\b(?:soy|me\s+llamo|mi\s+nombre|a\s+nombre\s+de)\b/iu.test(text)) return givenNameIn(text);
   }
   if (/\b(?:so\s+)?excited\b/iu.test(text) && !/\b(?:soy|llamo|nombre)\b/iu.test(text)) return null;
   if (/^\s*\+?\d[\d\s().-]{6,}\s*$/.test(String(text || ""))) return null;
@@ -377,7 +378,12 @@ export function nameFromStaffAsk(turns: Array<{ speaker: "caller" | "staff"; tex
         if (echo && !NOT_NAMES.test(echo[1])) {
           const n = cleanFirstName(echo[1]);
           // gino1: last staff confirm wins (Gino over earlier ¿Guino?)
-          if (n) { staffEcho = n; staffEchoHits += 1; }
+          if (n) {
+            staffEcho = n;
+            staffEchoHits += 1;
+            const again = String(t.text).match(new RegExp(n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu"));
+            if (again && again.length >= 2) staffEchoHits += 1;
+          }
         }
       }
     }
@@ -588,6 +594,16 @@ export function deniedVocative(turns: Array<{ speaker: "caller" | "staff"; text:
   return turns.some((t, i) => t.speaker === "staff" && re.test(t.text) && DENY_NAME.test(turns.slice(i + 1).find((u) => u.speaker === "caller")?.text || ""))
     && !turns.some((t) => t.speaker === "caller" && new RegExp(`\\b(?:soy|me\\s+llamo|i'?m|my\\s+name\\s+is|this\\s+is|habla)\\s+${esc}\\b`, "iu").test(t.text));
 }
+function callerSaidName(turns: Array<{ speaker: string; text: string }>, name: string): boolean {
+  const needle = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return turns.some((turn) => turn.speaker === "caller" && turn.text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().includes(needle));
+}
+/** "gracias, Lorenzo" / "muy bien, Mónica": staff thanks or affirms, and the caller never said the name. */
+function ackThenName(text: string, name: string): boolean {
+  const spoken = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z\s]/g, " ").replace(/\s+/g, " ").trim();
+  const rest = spoken.replace(new RegExp(`\\b${name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()}\\b`, "g"), " ").replace(/\s+/g, " ").trim();
+  return /^(?:(?:gracias|muy bien|perfecto|ok|okay|bueno|andale|sale|listo)\s*)+$/.test(rest);
+}
 function shopOrAckVocative(word: string): boolean {
   const w = word.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   return /^(?:asi|aja|cocin|elvis|elvi|puedes?|puedo|tienes?|tienen|tiene|quiero|quisiera)$/iu.test(w);
@@ -641,6 +657,7 @@ function nameFromStaffVocativeRaw(turns: Array<{ speaker: "caller" | "staff"; te
     if (turns[i].speaker !== "staff") continue;
     for (const m of turns[i].text.matchAll(/,\s*(\p{Lu}[\p{Ll}áéíóúñ]+)(?=\s*[.!?]|\s*$)/gu)) { // cleanup1: not before a comma
       const w = m[1];
+      if (ackThenName(turns[i].text, w) && !callerSaidName(turns, w)) continue;
       if (shopOrAckVocative(w)) return null;
       if (skipVocativeToken(w)) continue;
       if (isKitchenVocativeHit(turns[i].text, w)) continue; // ca39e2bb kitchen shout
@@ -650,6 +667,7 @@ function nameFromStaffVocativeRaw(turns: Array<{ speaker: "caller" | "staff"; te
     // victor1: "Víctor, okey, Víctor, te tengo…" — name leads the staff turn
     for (const m of turns[i].text.matchAll(/(?:^|[¿?\s.!])(\p{Lu}[\p{Ll}áéíóúñ]+)\s*,/gu)) {
       const w = m[1];
+      if (isRejectedNameToken(w)) continue;
       if (shopOrAckVocative(w)) return null;
       if (skipVocativeToken(w)) continue;
       if (isKitchenVocativeHit(turns[i].text, w)) continue; // ca39e2bb kitchen shout
@@ -686,7 +704,7 @@ function streetTokensFromTurns(turns: Array<{ speaker: string; text: string }>):
 
 /** Listen-only name: answer to "¿a nombre de quién?" first, else staff addressing the caller by name. */
 export const nameFromTranscript = (turns: Array<{ speaker: "caller" | "staff"; text: string }>) => {
-  const heard = nameFromStaffAsk(turns) || nameFromStaffVocative(turns);
+  const heard = nameFromStaffAsk(turns) || staffProposedName(turns) || nameFromStaffVocative(turns);
   if (!heard || isRejectedNameToken(heard.split(/\s+/)[0]) || isCountName(heard)) return null;
   return heard;
 };
@@ -1006,8 +1024,7 @@ function nameFromTranscriptCore(turns: Array<{ speaker: "caller" | "staff"; text
   if (!r && offered && !isProductName(offered, turns)) return { name: offered, thirdPerson: false, source: "staff-ask" };
   if (!r) return null;
   const first = String(r.name).split(/\s+/)[0].replace(/[.,!?¡¿]+/g, "");
-  const bareNumber = /^\d+$/.test(foldName(first).replace(/[^a-z0-9]/g, "")) || NUMBER_WORD.test(foldName(first).replace(/[^a-z]/g, ""));
-  if (isCountName(r.name) || (isRejectedNameToken(first) && !bareNumber)) return null;
+  if (isCountName(r.name) || isRejectedNameToken(first)) return null;
   if (GOODBYE_NAME.test(first)) return offered && !isProductName(offered, turns) ? { name: offered, thirdPerson: false, source: "staff-ask" } : (ticket ? { name: ticket, thirdPerson: false, source: "volunteer" } : null);
   // doritas1: food words and close STT of them are not the saved name when the caller never self-identified.
   if (isFoodNameBlocked(r.name, r.source, turns) || isProductName(r.name, turns)) return ticket ? { name: dropLeadingFiller(ticket), thirdPerson: false, source: "volunteer" } : null;
@@ -1046,10 +1063,11 @@ export function callerNameCorrection(turns: Array<{ speaker: "caller" | "staff";
     const guess = String(turns[i].text).match(/\bnombre\s+de\s+(\p{L}[\p{L}'’-]+)/iu);
     const nx = turns.slice(i + 1, i + 4).find((t) => t.speaker === "caller");
     if (!nx || !/^\s*no\b/iu.test(nx.text)) continue;
-    const m = String(nx.text).match(/(?:\bde\b[\s,]*)+(\p{Lu}[\p{L}'’-]+)/u);
-    if (!m || isFillerName(m[1]) || NOT_NAMES.test(m[1]) || NOT_NAME.test(m[1])) continue;
-    if (guess && foldName(m[1]) === foldName(guess[1])) continue;
-    return m[1];
+    const said = [...String(nx.text).matchAll(/\p{Lu}[\p{L}'’-]{2,}/gu)].map((hit) => hit[0]).filter((word) => !isFillerName(word) && !NOT_NAMES.test(word) && !NOT_NAME.test(word) && !isRejectedNameToken(word));
+    const picked = said[said.length - 1];
+    if (!picked) continue;
+    if (guess && foldName(picked) === foldName(guess[1])) continue;
+    return picked;
   }
   return null;
 }
@@ -1228,7 +1246,7 @@ function nameFromTranscriptInfoBase(turns: Array<{ speaker: "caller" | "staff"; 
     if (!fromVol || n.split(/\s+/).length > fromVol.split(/\s+/).length || (n.split(/\s+/).length === fromVol.split(/\s+/).length && n.length > fromVol.length))
       fromVol = n;
   }
-  let name = fromAsk || fromVol || fromVoc;
+  let name = fromAsk || fromVol || staffProposedName(turns) || fromVoc;
   if (!name) return null;
   const f = foldName(name);
   // Pickup-only: para/for/recoger/picking-up. Bare "Chuy." / "De Luis." after name-ask = customer (ticket + name log).

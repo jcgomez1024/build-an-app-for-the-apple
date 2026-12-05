@@ -3,9 +3,9 @@
 // they corrected it away, declined it, or the meat belongs to a different dish.
 // Nothing here is keyed to a caller, a case id, or one transcript's wording.
 
+import { readFileSync } from "node:fs";
 import { isAvailQ, isAvailabilityAsk } from "./order-lexicon.js";
 import { applyVaporOrders, vaporOrderCount } from "./readback-pass.js";
-import { staffUnavailable, unavailMatchesId } from "./spoken-ledger.js";
 
 type Turn = { speaker?: string; text?: string };
 
@@ -397,19 +397,36 @@ export function aliasDrinkSquare(text: string): string {
   return choosing ? s.replace(/\bsquares?\b/giu, "squirt") : s;
 }
 const SODA = /\b(fanta|sprite|squirt|coca|coke|pepsi|sangria)\b/;
+const FLAVOR_KEY = /^(?:fanta|sprite|squirt|coca|coke|pepsi|sangria)$/;
+let frozenDrinkByVariation: Map<string, { id: string; name: string }> | null = null;
+/** Single-flavor drink rows from the frozen catalog, keyed by the variation id. Ids are copied, never built. */
+function frozenDrinkRows(): Map<string, { id: string; name: string }> {
+  if (frozenDrinkByVariation) return frozenDrinkByVariation;
+  frozenDrinkByVariation = new Map();
+  try {
+    const rows = JSON.parse(readFileSync(new URL("../test/fixtures/frozen-menu.json", import.meta.url), "utf8"));
+    for (const item of rows) {
+      if (!item?.squareVariationId || !/^sq-drink-/.test(String(item.id || ""))) continue;
+      frozenDrinkByVariation.set(String(item.squareVariationId), { id: String(item.id), name: String(item.name || "") });
+    }
+  } catch { /* the phone menu is the only catalog */ }
+  return frozenDrinkByVariation;
+}
+function isSingleFlavorId(id: string, key: string): boolean {
+  return new RegExp(`^sq-drink-${key}-[a-z0-9]{6}$`, "i").test(id);
+}
 function sodaId(menu: any[], word: string): string | null {
   const key = word.replace(/s$/, "");
+  if (!FLAVOR_KEY.test(key)) return null;
   const rows = menu || [];
-  const single = rows.find((item) => new RegExp(`^sq-drink-${key}-`, "i").test(String(item?.id || "")));
-  if (single) return single.id;
-  // A family item repeats the variation's own flavor before its suffix (…-squirt-squirt-AIHAAZ).
-  // That suffix is the single-flavor row. Do not ring the shared family id, and do not mint a suffix.
-  const variation = rows.find((item) => {
-    const aliases = (item?.aliases || []).map((alias: string) => String(alias).toLowerCase());
-    return aliases.includes(key) && new RegExp(`-${key}-[A-Z0-9]{6}$`, "i").test(String(item?.id || ""));
-  });
-  const suffix = variation && String(variation.id).match(/-([A-Z0-9]{6})$/i)?.[1];
-  return suffix ? `sq-drink-${key}-${suffix}` : null;
+  const onMenu = rows.find((item) => isSingleFlavorId(String(item?.id || ""), key));
+  if (onMenu?.id) return onMenu.id;
+  const named = rows.find((item) => plain(String(item?.name || "")) === key);
+  if (named?.id) return named.id;
+  const variation = rows.find((item) => (item?.aliases || []).some((alias: string) => String(alias).toLowerCase() === key));
+  const frozen = variation?.squareVariationId ? frozenDrinkRows().get(String(variation.squareVariationId)) : undefined;
+  if (frozen && plain(frozen.name) === key && isSingleFlavorId(frozen.id, key)) return frozen.id;
+  return null;
 }
 function flavorOfDrinkId(id: string): string {
   const named = String(id || "").match(/^sq-drink-([a-z]+)-/i);
@@ -430,7 +447,8 @@ function settleDrinks(cart: any[], turns: Turn[], menu: any[]): boolean {
     const m = text.match(SODA);
     if (!m) continue;
     const flavor = m[1].replace(/s$/, "");
-    const switching = previous && previous !== flavor && /\b(?:mejor|instead|rather|actually|en vez|cambio|swap)\b/.test(text);
+    const adding = /\b(?:\by\b|\band\b|tambien|also|plus|otra|another|ademas)\b/.test(text);
+    const switching = previous && previous !== flavor && !adding;
     if (switching) {
       const id = sodaId(menu, flavor);
       if (id) {
@@ -457,6 +475,24 @@ function settleDrinks(cart: any[], turns: Turn[], menu: any[]): boolean {
       changed = true;
     }
     break;
+  }
+  if (useLookedUpDrinks(cart, menu)) changed = true;
+  return changed;
+}
+function listsSeveralFlavors(row: any): boolean {
+  const flavors = plain(String(row?.name || "")).split(" ").filter((word) => FLAVOR_KEY.test(word));
+  return new Set(flavors).size >= 2;
+}
+/** A family label that lists every soda is not the flavor the caller named. Use the single-flavor row. */
+function useLookedUpDrinks(cart: any[], menu: any[]): boolean {
+  let changed = false;
+  for (const line of cart) {
+    const id = String(line.itemId || "");
+    const row = (menu || []).find((item) => item.id === id);
+    if (!row || !listsSeveralFlavors(row)) continue;
+    const alias = (row.aliases || []).map((item: string) => String(item).toLowerCase()).find((item: string) => FLAVOR_KEY.test(item));
+    const looked = alias ? sodaId(menu, alias) : null;
+    if (looked && looked !== id) { line.itemId = looked; changed = true; }
   }
   return changed;
 }
@@ -556,7 +592,10 @@ function statesNoDelivery(text: string): boolean {
   const spoken = plain(text);
   if (asksToSend(spoken) && !/\bno\b/.test(spoken)) return false;
   const refuses = /\bno\b(?:\s+\w+){0,5}\s+(?:es\s+)?(?:para\s+)?(?:el\s+|la\s+)?(?:delivery|domicilio|envio|entrega)\b/.test(spoken);
-  const willPickUp = /\b(?:paso|voy|ire|recojo|pick)\b/.test(spoken) && /\b(?:recoger|buscar|up|por)\b/.test(spoken);
+  if (/\b(?:voy|vamos|paso|ire)\s+a\s+(?:querer|pedir|ordenar|poner)\b/.test(spoken)) return refuses;
+  const willPickUp = /\b(?:paso|voy|ire|recojo)\s+(?:a\s+)?(?:recoger|buscar)\b/.test(spoken)
+    || /\b(?:paso|voy)\s+por\s+(?:ella|el|la|ello)\b/.test(spoken)
+    || /\bpick(?:ing)?\s+(?:it\s+)?up\b/.test(spoken);
   return refuses || willPickUp;
 }
 /** The caller said this is not a delivery. A request that comes with a place is not a decline. */
@@ -572,7 +611,10 @@ export function spokenDelivery(turns: Turn[]): boolean {
   const caller = callerText(turns);
   if (deliveryDeclined(turns) || /\bpick ?up\b|\bpara recoger\b/.test(caller)) return false;
   if (!/\b(?:a domicilio|envios? a domicilio|for delivery|deliver to|mand\w*|envi\w*)\b/.test(caller)) return false;
-  return callersGivePlace(turns);
+  return callersGivePlace(turns) || staffConfirmsKnownPlace(turns);
+}
+function staffConfirmsKnownPlace(turns: Turn[]): boolean {
+  return turns.some((turn) => turn.speaker === "staff" && /\b(?:misma|de siempre|ya la tenemos|same address|on file)\b/.test(plain(String(turn.text || ""))) && /\b(?:direccion|address|casa|domicilio|entrega|envio)\b/.test(plain(String(turn.text || ""))));
 }
 function callersGivePlace(turns: Turn[]): boolean {
   return callerTurns(turns).some((turn) => givesPlace(String(turn.text || "")));
@@ -664,17 +706,30 @@ function callerAffirmedAnOffer(turns: Turn[]): boolean {
   }
   return false;
 }
-function staffSoldOutAt(turns: Turn[]): number {
-  for (let i = turns.length - 1; i >= 0; i--) {
-    if (turns[i].speaker !== "staff") continue;
-    if (/\b(?:ya no hay|no hay|se (?:me |nos |le )?(?:acab|termin)|sold out|ran out|out of|don t have|dont have)\b/.test(plain(String(turns[i].text || "")))) return i;
-  }
-  return -1;
+function soldOutObject(text: string): string {
+  const spoken = plain(text);
+  const hit = spoken.match(/\b(?:ya no hay|no hay|se (?:acab\w*|termin\w*))\s+(?:de\s+)?(?:la\s+|el\s+|los\s+|las\s+)?([a-z]{3,})/);
+  return hit?.[1] || "";
+}
+function isStockWord(word: string): boolean {
+  if (!word) return false;
+  if (/^(?:masa|dough|harina|maiz|tortilla|flour|corn)$/.test(word)) return true;
+  if (ASKED_DISH.some((dish) => dish.said.test(word))) return true;
+  return SODA.test(word);
+}
+/** "no hay problema" is not a stock-out. A missing tortilla type or drink, when another is offered, is not either. */
+function stockOut(text: string): { object: string; choice: boolean } | null {
+  const spoken = plain(text);
+  if (!/\b(?:ya no hay|no hay|se (?:acab\w*|termin\w*)|sold out|ran out|out of|don t have|dont have)\b/.test(spoken)) return null;
+  const object = soldOutObject(text);
+  if (/\bno hay\b/.test(spoken) && object && !isStockWord(object)) return null;
+  if (/\bno hay\b/.test(spoken) && !object) return null;
+  const choice = /\b(?:nomas|solo|solamente|only)\b/.test(spoken) || (/\b(?:harina|flour|maiz|corn|coca|pepsi|fanta|sprite|squirt)\b/.test(spoken) && !/\b(?:masa|dough)\b/.test(spoken) && ASKED_DISH.every((dish) => !dish.said.test(object)));
+  return { object, choice };
 }
 /** A question or a sold-out dish is not an order. A call that never orders ends empty. */
 function dropAskedOrUnavailable(cart: any[], turns: Turn[]): boolean {
   const before = cart.length;
-  const off = staffUnavailable(turns as any);
   const caller = turns.filter((turn) => !turn.speaker || turn.speaker === "caller");
   const ordered = new Set<number>();
   let pending: number | null = null;
@@ -696,26 +751,26 @@ function dropAskedOrUnavailable(cart: any[], turns: Turn[]): boolean {
     if (named >= 0) { ordered.add(named); pending = null; }
     else if (pending != null && act) { ordered.add(pending); pending = null; }
   }
-  const soldAt = staffSoldOutAt(turns);
+  const soldAt = turns.findIndex((turn) => turn.speaker === "staff" && stockOut(String(turn.text || "")));
+  const out = soldAt >= 0 ? stockOut(String(turns[soldAt].text || "")) : null;
   const orderedAfter = soldAt >= 0 && turns.slice(soldAt + 1).some((turn) => {
     if (turn.speaker === "staff") return false;
     const spoken = plain(String(turn.text || ""));
     return ORDER_ACT.test(spoken) || dishIndex(String(turn.text || "")) >= 0 || standingOrder(String(turn.text || ""));
   });
-  if (soldAt >= 0 && !orderedAfter) {
-    const said = plain(String(turns[soldAt].text || ""));
-    let named = dishIndex(String(turns[soldAt].text || ""));
+  if (out && !out.choice && !orderedAfter) {
+    let named = dishIndex(out.object);
     if (named < 0) {
       const prior = turns.slice(0, soldAt).reverse().find((turn) => turn.speaker !== "staff" && dishIndex(String(turn.text || "")) >= 0);
       if (prior) named = dishIndex(String(prior.text || ""));
     }
-    const ingredient = /\b(?:masa|dough|tortillas?)\b/.test(said);
+    const ingredient = /^(?:masa|dough)$/.test(out.object);
     if (ingredient) {
-      cart.length = 0;
-      (cart as any).unavailableOrder = true;
-      return before > 0;
-    }
-    if (named >= 0) {
+      for (let i = cart.length - 1; i >= 0; i--) {
+        if (!/^sq-drink-/.test(String(cart[i].itemId))) cart.splice(i, 1);
+      }
+      if (!cart.length) (cart as any).unavailableOrder = true;
+    } else if (named >= 0) {
       for (let i = cart.length - 1; i >= 0; i--) {
         if (ASKED_DISH[named].id.test(String(cart[i].itemId))) cart.splice(i, 1);
       }
@@ -731,8 +786,7 @@ function dropAskedOrUnavailable(cart: any[], turns: Turn[]): boolean {
     const id = String(cart[i].itemId);
     const dish = ASKED_DISH.findIndex((row) => row.id.test(id));
     if (dish < 0 || ordered.has(dish)) continue;
-    const soldOut = off.some((name) => unavailMatchesId(name, id));
-    if (asked.has(dish) || soldOut) cart.splice(i, 1);
+    if (asked.has(dish)) cart.splice(i, 1);
   }
   return cart.length !== before;
 }

@@ -1,10 +1,8 @@
-// juan-loose1 (CAe78e2500, Nov 6 ~5:31 PM ET, Juan, pickup).
-// Pozole was added, then a later size answer removed it. Rice and loose comal tortillas never got an action.
-// "Verdura aparte" was said with the tacos and copied onto the quesadillas.
-// Enchilada con-todo toppings stay with Nati PR 13; this replay only keeps all-queso-fresco on the online orden.
+// A pickup with soup, enchiladas, a small rice, quesadillas, tacos, and loose comal tortillas.
+// A later size answer must not drop the soup. A side said with the tacos stays on the tacos.
+// Enchilada con-todo toppings stay with the online orden's queso fresco.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { shadowOrderFromTurns } from "../../src/call-scoring.ts";
 import { applyVerduraAparte } from "../../src/list-repair.ts";
 import { nameFromTranscriptInfo } from "../../src/order-name.ts";
@@ -13,7 +11,27 @@ import type { PosCatalog } from "../../src/pos-catalog.ts";
 import { cachedPosCatalog } from "../../src/pos-catalog.ts";
 import { dropUncancelledRemoves, looseComalTortilla, menuIdForVariation, retainSpokenOrder } from "../../src/retain-spoken.ts";
 
-const d = JSON.parse(readFileSync(new URL("../fixtures/CAe78e2500-juan-loose1.json", import.meta.url), "utf8"));
+const turns = [
+  { speaker: "staff", text: "Buenas tardes." },
+  { speaker: "caller", text: "¿Me puede poner un pozole?" },
+  { speaker: "staff", text: "Un pozole. ¿Algo más?" },
+  { speaker: "caller", text: "Y una orden de seis enchiladas." },
+  { speaker: "staff", text: "¿De qué las quiere?" },
+  { speaker: "caller", text: "Todas de queso." },
+  { speaker: "staff", text: "¿Con todo?" },
+  { speaker: "caller", text: "Sí, por favor." },
+  { speaker: "caller", text: "¿Y me pone un plato de arroz?" },
+  { speaker: "staff", text: "¿Chico o grande?" },
+  { speaker: "caller", text: "Chico." },
+  { speaker: "caller", text: "Una quesadilla dorada preparada de bistec." },
+  { speaker: "caller", text: "Y dos quesadillas de comal de bistec." },
+  { speaker: "caller", text: "Dos tacos de bistec, con la verdura aparte." },
+  { speaker: "caller", text: "Dos tortillas sueltas de comal." },
+  { speaker: "staff", text: "Te tengo el pozole, las enchiladas, el arroz chico, las quesadillas, los tacos y dos tortillas." },
+  { speaker: "caller", text: "Sí." },
+  { speaker: "staff", text: "¿A nombre de quién?" },
+  { speaker: "caller", text: "Juan." },
+];
 const site = loadSiteCatalog()!;
 const product = (id: string) => site.products.find((p) => p.squareId === id)!;
 
@@ -103,7 +121,7 @@ test("juan-loose1: phone menu packs are not the single tortilla; the catalog var
 });
 
 test("juan-loose1: soup stays, small rice and two loose tortillas are added, note stays on the tacos", async () => {
-  const r: any = await shadowOrderFromTurns(d.turns, missStub());
+  const r: any = await shadowOrderFromTurns(turns as any, missStub());
   const c = r.cart;
   const dump = JSON.stringify(c.map((l: any) => ({ id: l.itemId, q: l.quantity, m: opts(l), n: note(l) })));
   const poz = c.find((l: any) => /pozole/i.test(l.itemId));
@@ -139,7 +157,7 @@ test("juan-loose1: soup stays, small rice and two loose tortillas are added, not
   assert.equal(note(ench[0]).includes(NOTE), false);
   assert.equal(note(poz).includes(NOTE), false);
   assert.equal(c.length, 7, dump);
-  assert.equal(nameFromTranscriptInfo(d.turns)?.name, "Juan");
+  assert.equal(nameFromTranscriptInfo(turns as any)?.name, "Juan");
 });
 
 test("juan-loose1: a cancel removes the soup, the rice, and the tortillas; another line's count is not copied", () => {
@@ -227,14 +245,14 @@ test("juan-loose1: grande rice is the other side, and the note does not leave th
     { itemId: Q.id, modifiers: [B], elviNotes: [NOTE] },
     { itemId: TACO.id, modifiers: [BT], elviNotes: [NOTE] },
   ];
-  assert.equal(applyVerduraAparte(lines, d.turns), true);
+  assert.equal(applyVerduraAparte(lines, turns as any), true);
   assert.equal(lines[0].elviNotes, undefined);
   assert.equal(lines[1].elviNotes, undefined);
   assert.deepEqual(lines[2].elviNotes, [NOTE]);
 });
 
 async function sevenLines(menu: any[], catalog: PosCatalog | null) {
-  const r: any = await shadowOrderFromTurns(d.turns, missStub(menu, catalog));
+  const r: any = await shadowOrderFromTurns(turns as any, missStub(menu, catalog));
   const c = r.cart;
   const dump = JSON.stringify(c.map((l: any) => ({ id: l.itemId, q: l.quantity, m: opts(l), n: note(l) })));
   assert.equal(c.length, 7, dump);

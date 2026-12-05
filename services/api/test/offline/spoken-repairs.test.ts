@@ -257,6 +257,74 @@ test("a drink swap keeps the new drink and drops the old one", () => {
   assert.equal(cart.some((line) => /sprite/i.test(line.itemId)), true);
 });
 
+test("a courtesy no-hay and a missing option do not empty the order", () => {
+  const taco = { itemId: "sq-taco-TAR7L5", quantity: 2, modifiers: [{ step: "(A) T Tortilla Options", option: "(TCO) Taco Comal / Homemade" }, { step: "(B) T Carnes / Meats Opciones", option: "Pollo / Chicken" }] };
+  const idiom: any[] = [{ ...taco }];
+  applySpokenRepairs(idiom, [
+    { speaker: "caller", text: "Dos tacos de pollo." },
+    { speaker: "staff", text: "No hay problema." },
+  ], menu);
+  assert.equal(idiom.length, 1);
+  const choice: any[] = [{ ...taco }];
+  applySpokenRepairs(choice, [
+    { speaker: "caller", text: "Dos tacos de pollo." },
+    { speaker: "staff", text: "No hay tortillas de harina, nomás de maíz." },
+  ], menu);
+  assert.equal(choice.length, 1);
+  assert.equal(choice[0].itemId, taco.itemId);
+});
+
+test("ordering with voy a querer is not a pickup refusal", async () => {
+  const order = await shadow([
+    { text: "Voy a querer dos tacos de pollo, ¿me los pueden mandar a la calle Roble 18?" },
+  ]);
+  assert.equal(order.fulfillment, "DELIVERY");
+});
+
+test("scratch that replaces the drink without a fixed phrase", () => {
+  const pepsi = menu.find((item) => /^sq-drink-pepsi-/i.test(item.id));
+  assert.ok(pepsi);
+  const cart = [{ itemId: pepsi!.id, quantity: 1, modifiers: [] }];
+  applySpokenRepairs(cart, [
+    { speaker: "caller", text: "A pepsi." },
+    { speaker: "caller", text: "Scratch that, make it a Fanta." },
+  ], menu);
+  assert.equal(cart.some((line) => line.itemId === pepsi!.id), false);
+  assert.equal(cart.some((line) => /^sq-drink-fanta-[a-z0-9]{6}$/i.test(line.itemId)), true);
+  assert.equal(cart.some((line) => /sangria/i.test(line.itemId)), false);
+});
+
+test("square uses the single-flavor squirt row, not the shared soda row", () => {
+  const pepsi = menu.find((item) => /^sq-drink-pepsi-/i.test(item.id));
+  const family = menu.find((item) => (item.aliases || []).some((alias: string) => String(alias).toLowerCase() === "squirt"));
+  assert.ok(pepsi && family);
+  const cart = [{ itemId: pepsi!.id, quantity: 1, modifiers: [] }];
+  applySpokenRepairs(cart, [
+    { speaker: "caller", text: "A pepsi." },
+    { speaker: "caller", text: "Oh, un square mejor." },
+  ], menu);
+  assert.equal(cart.some((line) => line.itemId === pepsi!.id), false);
+  assert.equal(cart.some((line) => line.itemId === family!.id), false);
+  assert.equal(cart.some((line) => /^sq-drink-squirt-[a-z0-9]{6}$/i.test(line.itemId)), true);
+});
+
+test("a staff-only name is not saved, and a confirmed question is", () => {
+  assert.equal(nameFromTranscriptInfo([
+    { speaker: "caller", text: "Dos tacos de pollo." },
+    { speaker: "staff", text: "Gracias, Lorenzo." },
+  ])?.name || null, null);
+  assert.equal(nameFromTranscriptInfo([
+    { speaker: "caller", text: "Dos tacos de pollo." },
+    { speaker: "staff", text: "Muy bien, Mónica." },
+  ])?.name || null, null);
+  assert.equal(nameFromTranscriptInfo([
+    { speaker: "staff", text: "¿Juan?" },
+    { speaker: "caller", text: "Sí." },
+  ])?.name, "Juan");
+  assert.equal(nameFromAnswer("Carlos, perdón, Nia."), "Nia");
+  assert.equal(nameFromAnswer("Four."), null);
+});
+
 test("an item that sold out, with no other order, does not stay", () => {
   const cart: any[] = [{ itemId: "sq-quesadilla-HLT6CR", quantity: 1, modifiers: [{ step: "(B) Q Carnes / Meats", option: "Pollo / Chicken" }] }];
   applySpokenRepairs(cart, [
