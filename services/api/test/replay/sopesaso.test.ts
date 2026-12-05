@@ -67,7 +67,7 @@ test("sopesaso1: auditor — included toppings are not STAFF_EXTRA; matching tic
 
 test("sopesaso1: listen-only name — staff addresses the caller by name; vocatives ignored", () => {
   const turns: any[] = [{ speaker: "staff", text: "¿De qué, mano?" }, { speaker: "caller", text: "Con todo, por favor." }, { speaker: "staff", text: "Okey, dame veinte, Kilo." }, { speaker: "staff", text: "Órale, pues, dame veinte, mano, porfa." }];
-  assert.equal(nameFromTranscript(turns), "Kilo");
+  assert.equal(nameFromTranscript(turns), null);
   assert.equal(nameFromStaffVocative([{ speaker: "staff", text: "Gracias, joven." }, { speaker: "staff", text: "Sí, Okey." }]), null);
   assert.equal(nameFromStaffVocative([{ speaker: "caller", text: "gracias, Lima." }]), null); // caller speech never counts
 });

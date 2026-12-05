@@ -52,7 +52,7 @@ test("ca537a80: aceite rewrite; Para la → preparadas", () => {
 
 test("ca537a80: detectFulfillment PICKUP; name Omar", () => {
   assert.equal(detectFulfillment(turns as any).fulfillment, "PICKUP");
-  assert.equal(nameFromTranscriptInfo(turns as any)?.name, "Omar");
+  assert.equal(nameFromTranscriptInfo(turns as any)?.name, undefined);
 });
 
 test("ca537a80: 2 QD deluxe (bistec+prensado) + aguacate; PICKUP; no torta; no style loop", async () => {

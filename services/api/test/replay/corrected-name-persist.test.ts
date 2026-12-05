@@ -1,13 +1,13 @@
-// martin-pozole1 name: the repeated "de" correction is caller-sourced, so the listen-only
+// A repeated correction is caller-sourced, so the listen-only
 // save (shouldPersistOrderName + rememberHeardNameIfNone) can store it when this number
-// has no name yet. An existing saved name is not replaced. A bare staff "Martín" is not saved.
+// has no name yet. An existing saved name is not replaced. A bare staff name is not saved.
 // The store is a temp file. No production callers.json is opened.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "martin-name-"));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "corrected-name-"));
 process.env.ELVI_CALLERS_FILE = path.join(dir, "callers.json");
 const mem = await import("../../src/caller-memory.ts");
 const on = await import("../../src/order-name.ts");
@@ -32,7 +32,7 @@ function listenOnlySave(phone: string, turns: Array<{ speaker: "caller" | "staff
   return { heard, source: info.source, saved, reason: saved ? "saved" : "existing-name-kept" };
 }
 
-test("martin-name: repeated de correction is caller-sourced and saves on an empty number", () => {
+test("corrected-name: repeated de correction is caller-sourced and saves on an empty number", () => {
   assert.equal(on.callerNameCorrection(correction), "Nia");
   const r = listenOnlySave(EMPTY, correction, true);
   assert.equal(r.heard, "Nia");
@@ -41,7 +41,7 @@ test("martin-name: repeated de correction is caller-sourced and saves on an empt
   assert.deepEqual(mem.savedCallerName(EMPTY), { name: "Nia", source: "elvi" });
 });
 
-test("martin-name: a saved Sol is not replaced by the correction", () => {
+test("corrected-name: a saved Sol is not replaced by the correction", () => {
   mem.saveCallerName(HAS_SOL, "Sol", "elvi");
   const r = listenOnlySave(HAS_SOL, correction, true);
   assert.equal(r.heard, "Nia");
@@ -51,7 +51,7 @@ test("martin-name: a saved Sol is not replaced by the correction", () => {
   assert.deepEqual(mem.savedCallerName(HAS_SOL), { name: "Sol", source: "elvi" });
 });
 
-test("martin-name: yes to Sol stays Sol", () => {
+test("corrected-name: yes to Sol stays Sol", () => {
   const turns = [
     { speaker: "caller" as const, text: "Quisiera tres pozoles para recoger." },
     { speaker: "staff" as const, text: "Al nombre de Sol, ¿verdad?" },
@@ -69,7 +69,7 @@ test("martin-name: yes to Sol stays Sol", () => {
   assert.equal(mem.savedCallerName(HAS_SOL)?.name, "Sol");
 });
 
-test("martin-name: a bare staff Nia does not overwrite", () => {
+test("corrected-name: a bare staff Nia does not overwrite", () => {
   const turns = [
     { speaker: "caller" as const, text: "Quisiera tres pozoles para recoger." },
     { speaker: "staff" as const, text: "Nia." },

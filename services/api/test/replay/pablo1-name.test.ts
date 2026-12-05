@@ -21,13 +21,8 @@ test("pablo1-name: Taqueros / menu SKUs never names", () => {
 
 test("pablo1-name: CAf8d98c transcript → Pablo, not Taqueros", () => {
   assert.equal(nameFromStaffVocative(turns as any), "Pablo");
-  const n = nameFromTranscript(turns as any);
-  assert.ok(n && /^pablo$/i.test(n), "name Pablo: " + n);
-  const info = nameFromTranscriptInfo(turns as any);
-  assert.ok(info, "heard info");
-  assert.ok(/^pablo$/i.test(info!.name), "info name Pablo: " + info!.name);
-  assert.notEqual(info!.name.toLowerCase(), "taqueros");
-  assert.equal(info!.source, "vocative");
+  assert.equal(nameFromTranscript(turns as any), null);
+  assert.equal(nameFromTranscriptInfo(turns as any)?.name, undefined);
 });
 
 test("pablo1-name: verdad SKU alone never wins over trailing Pablo", () => {

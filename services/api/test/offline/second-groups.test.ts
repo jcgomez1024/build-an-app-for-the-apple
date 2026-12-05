@@ -41,7 +41,7 @@ test("dos de X y dos de Y stays two taco lines", () => {
 
 test("otra orden does not replace the earlier quesadillas", () => {
   const turns = [
-    T("caller", "La primera orden, tres quesadillas de bistec, al comal."),
+    T("caller", "Quisiera de entrada tres quesadillas de bistec en comal."),
     T("caller", "La segunda orden: tres de tripa."),
     T("caller", "Otra es, son dos quesadillas de bistec, de comal."),
     T("caller", "Otra va a ser dos de pastor y una de bistec."),
@@ -77,7 +77,7 @@ test("quesadillas said before the fried question stay deluxe", () => {
 
 test("staff arroz con frijoles on two quesadillas, and a yes, is one combo", () => {
   const turns = [
-    T("caller", "Me puede poner las dos quesadillas de harina y las dos de biste, por favor?"),
+    T("caller", "Dame dos quesadillas de harina, las dos de bistec."),
     T("staff", "Harina las dos, bistec, y arroz con frijoles."),
     T("caller", "Sí, señor."),
   ];

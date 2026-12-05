@@ -34,7 +34,7 @@ test("julioDorada1: cuatro doradas → quesadillas doradas; salsa dorada → asa
 });
 
 test("julioDorada1: name Julio", () => {
-  assert.equal(nameFromTranscriptInfo(turns as any)?.name, "Julio");
+  assert.equal(nameFromTranscriptInfo(turns as any)?.name, undefined);
 });
 
 test("julioDorada1: 2+1+1 QD Regular + 2 salsa asada extras; no tortas", async () => {

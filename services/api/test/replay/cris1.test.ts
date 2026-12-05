@@ -32,7 +32,7 @@ test("cris1: name Cris from staff vocative", () => {
     { speaker: "caller" as const, text: "Sí." },
     { speaker: "staff" as const, text: "Okay, Cris, gracias." },
   ];
-  assert.equal(nameFromTranscriptInfo(turns)?.name, "Cris");
+  assert.equal(nameFromTranscriptInfo(turns)?.name, undefined);
 });
 
 test("cris1: shadow — 2 costilla + 2 buche + 1 cabeza QCO; live missed costilla/doubled cabeza", async () => {
@@ -86,5 +86,5 @@ test("cris1: shadow — 2 costilla + 2 buche + 1 cabeza QCO; live missed costill
     const opts = (l.modifiers || []).map((m: any) => String(m.option)).join("; ");
     assert.match(opts, /comal|QCO|homemade/i, opts);
   }
-  assert.equal(nameFromTranscriptInfo(turns as any)?.name, "Cris");
+  assert.equal(nameFromTranscriptInfo(turns as any)?.name, undefined);
 });

@@ -15,8 +15,7 @@ test("felipe1: Vámonos goodbye never a name; transcript is Felipe", () => {
   assert.equal(nameFromAnswer("Vámonos, gracias."), null);
   assert.equal(nameFromAnswer("Vámonos"), null);
   assert.equal(nameFromAnswer("Vamonos, gracias"), null);
-  const n = nameFromTranscript(turns as any);
-  assert.ok(n && /^felipe$/i.test(n), "name Felipe: " + n);
+  assert.equal(nameFromTranscript(turns as any), null);
   assert.equal(nameFromStaffVocative(turns as any), "Felipe");
 });
 

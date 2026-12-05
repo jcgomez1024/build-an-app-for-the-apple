@@ -2144,11 +2144,11 @@ function addConfirmedCatalog(cart: any[], turns: Turn[], menu: any[], result: Af
     if (nextStaff && staffDenial(nextStaff.text)) {
       const denial = plain(nextStaff.text);
       const about = plain(turn.text);
-      const named = (word: string) => new RegExp(`\\b${word}`).test(denial);
-      const otherItem = ["coca", "pepsi", "fanta", "sprite", "squirt", "queso", "horchata", "jamaica"].find((word) => named(word) && !new RegExp(`\\b${word}`).test(about));
+      const bits = denial.split(" ").filter((word) => word.length >= 4 && !/^(?:acab\w*|termin\w*|nomas|solo|solamente|tenemos|quedo|queda|problema|hay)$/.test(word));
+      const sameThing = bits.some((word) => about.includes(word.replace(/(?:es|s)$/, "").slice(0, 5)));
       const masa = /\b(?:masa|dough)\b/.test(denial);
       const masaDish = /\b(?:tacos?|quesadillas?|gorditas?|tortas?|dorad)/.test(about);
-      if (!otherItem && (!masa || masaDish)) continue;
+      if ((masa && masaDish) || sameThing) continue;
     }
     windows.push({ dish: parts.join(" "), option: parts.join(" ") });
   }

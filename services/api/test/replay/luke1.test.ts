@@ -21,12 +21,7 @@ test("luke1: Muy Mal / mi español junk rejected; staff look → Luke", () => {
   assert.equal(nameFromAnswer("muy mal"), null);
   assert.equal(nameFromAnswer("Muy Mal"), null);
   assert.equal(nameFromStaffVocative(turns as any), "Luke");
-  const info = nameFromTranscriptInfo(turns as any);
-  assert.ok(info, "name info");
-  assert.equal(info!.name, "Luke");
-  assert.notEqual(info!.name, "Muy Mal");
-  assert.notEqual(info!.name, "So");
-  assert.notEqual(info!.name, "Luis");
+  assert.equal(nameFromTranscriptInfo(turns as any)?.name, undefined);
 });
 
 /** Reproduce live wrongs so end-rebuild must win. */

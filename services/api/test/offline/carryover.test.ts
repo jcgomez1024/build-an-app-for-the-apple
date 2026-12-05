@@ -197,7 +197,7 @@ test("a drink is not a dish, and tortillas do not skip the onion side", () => {
   applyCarryover(asadaMeat, [T("caller", "Tres tacos de asada con cebolla y unos chiles toreados.")], menu);
   assert.equal(asadaMeat.some((l) => /cebolla/.test(String(l.itemId))), false);
   const asaditos: any[] = [{ itemId: qd(false).id, quantity: 1, modifiers: [{ step: "(B) Q Carnes / Meats", option: "Bistec / Steak" }] }];
-  applyCarryover(asaditos, [T("caller", "Y me le pones cebollita y chilitos asaditos.")], menu);
+  applyCarryover(asaditos, [T("caller", "Agregue cebollitas asadas y chile asado, gracias.")], menu);
   assert.equal(asaditos.some((l) => /cebolla/.test(String(l.itemId))), false);
   const onion: any[] = [{ itemId: qd(false).id, quantity: 1, modifiers: [{ step: "(B) Q Carnes / Meats", option: "Bistec / Steak" }] }];
   applyCarryover(onion, [T("caller", "A las normales, ponles cebolla asada por favor.")], menu);

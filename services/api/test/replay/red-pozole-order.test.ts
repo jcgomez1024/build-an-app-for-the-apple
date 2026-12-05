@@ -45,7 +45,7 @@ function ask(text: string) {
   return resolveMenuRequest(MENU as any, { text: q, language: "es", actionHint: "add_item", toolArgs: { itemQuery: q } }) as any;
 }
 
-test("martin-pozole1: full phone menu, greeting filler still matches red pozole and not a competitor", () => {
+test("red-pozole-order: full phone menu, greeting filler still matches red pozole and not a competitor", () => {
   assert.ok(MENU.length > 40);
   assert.ok(MENU.some((m) => m.id === POZ));
   assert.ok(MENU.some((m) => m.id === ENCH));
@@ -64,7 +64,7 @@ test("martin-pozole1: full phone menu, greeting filler still matches red pozole 
   assert.equal(/vapor|steamed/i.test(ench.actions[0].itemId), false);
 });
 
-test("martin-pozole1: empty model actions still ring 3 default-red pozole; a closing fragment adds nothing", async () => {
+test("red-pozole-order: empty model actions still ring 3 default-red pozole; a closing fragment adds nothing", async () => {
   const added = await guardClaimedAdds({ reply: "", actions: [], language: "es" } as any, "Quisiera tres pozoles para recoger.", "es", MENU as any, []);
   assert.equal(added.actions.length, 1, JSON.stringify(added));
   assert.equal(added.actions[0].itemId, POZ);
@@ -87,7 +87,7 @@ test("martin-pozole1: empty model actions still ring 3 default-red pozole; a clo
   assert.equal(r.fulfillment, "PICKUP");
 });
 
-test("martin-pozole1: caller correction Nia beats the staff guess Sol; a bare staff name does not", () => {
+test("red-pozole-order: caller correction Nia beats the staff guess Sol; a bare staff name does not", () => {
   const noEcho = turns.filter((t) => t.text !== "Nia." && t.text !== "Sí.");
   const corrected = nameFromTranscriptInfo(noEcho as any);
   assert.equal(corrected?.name, "Nia");

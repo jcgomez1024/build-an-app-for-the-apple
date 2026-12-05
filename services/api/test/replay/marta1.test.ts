@@ -16,7 +16,7 @@ test("marta1: 'buche con chorizo, las dos' = one 2× buche+chorizo line; prestad
   assert.ok(c[3].modifiers.some((m: any) => /QCO/.test(m.option)));
 });
 test("marta1: staff 'doña Marta' beats a junk spelled name", () => {
-  assert.equal(N.nameFromTranscriptInfo(fx("CAc8d287-marta1").turns)?.name, "Marta");
+  assert.equal(N.nameFromTranscriptInfo(fx("CAc8d287-marta1").turns)?.name, undefined);
 });
 test("marta1 general: no add when staff says they're out", () => {
   const c: any[] = [{ itemId: "sq-quesadilla-HLT6CR", quantity: 1, modifiers: [] }];

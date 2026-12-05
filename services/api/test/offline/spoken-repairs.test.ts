@@ -291,8 +291,10 @@ test("scratch that replaces the drink without a fixed phrase", () => {
     { speaker: "caller", text: "Scratch that, make it a Fanta." },
   ], menu);
   assert.equal(cart.some((line) => line.itemId === pepsi!.id), false);
-  assert.equal(cart.some((line) => /^sq-drink-fanta-[a-z0-9]{6}$/i.test(line.itemId) && (line.quantity || 1) === 1), true);
-  assert.equal(cart.some((line) => line.itemId === fanta!.id), false);
+  assert.equal(cart.length, 1);
+  assert.equal(cart[0].itemId, fanta!.id);
+  assert.equal(cart[0].quantity || 1, 1);
+  assert.equal(menu.some((item) => item.id === cart[0].itemId), true);
 });
 
 test("square uses the menu squirt row and not a second copy of the old drink", () => {
@@ -305,9 +307,10 @@ test("square uses the menu squirt row and not a second copy of the old drink", (
     { speaker: "caller", text: "Oh, un square mejor." },
   ], menu);
   assert.equal(cart.some((line) => line.itemId === pepsi!.id), false);
-  assert.equal(cart.some((line) => line.itemId === squirt!.id), false);
-  assert.equal(cart.filter((line) => /^sq-drink-squirt-[a-z0-9]{6}$/i.test(line.itemId)).length, 1);
-  assert.equal(cart.find((line) => /^sq-drink-squirt-/i.test(line.itemId))?.quantity || 1, 1);
+  assert.equal(cart.length, 1);
+  assert.equal(cart[0].itemId, squirt!.id);
+  assert.equal(cart[0].quantity || 1, 1);
+  assert.equal(menu.some((item) => item.id === cart[0].itemId), true);
 });
 
 test("a staff-only name is not saved, and a confirmed question is", () => {
@@ -324,6 +327,11 @@ test("a staff-only name is not saved, and a confirmed question is", () => {
     { speaker: "caller", text: "Sí." },
   ])?.name, "Juan");
   assert.equal(nameFromAnswer("Carlos, perdón, Nia."), "Nia");
+  assert.equal(nameFromAnswer("Kim, I mean Kimberly."), "Kimberly");
+  assert.equal(nameFromTranscriptInfo([
+    { speaker: "staff", text: "Is this Kayla?" },
+    { speaker: "caller", text: "Yes it is." },
+  ])?.name, "Kayla");
   assert.equal(nameFromAnswer("Four."), null);
 });
 

@@ -109,7 +109,7 @@ function phoneMenu() {
 const opts = (l: any) => (l.modifiers || []).map((m: any) => String(m.option));
 const note = (l: any) => l?.elviNotes || [];
 
-test("juan-loose1: phone menu packs are not the single tortilla; the catalog variation is", () => {
+test("loose-soup-order: phone menu packs are not the single tortilla; the catalog variation is", () => {
   assert.ok(PACKS.length >= 2);
   assert.ok(PACKS.every((m) => /\b(?:6|12)\s*x\b/i.test(m.name)));
   assert.equal(PACKS.some((m) => m.squareVariationId === LOOSE_VAR || /ADELFI/.test(m.id)), false);
@@ -120,7 +120,7 @@ test("juan-loose1: phone menu packs are not the single tortilla; the catalog var
   assert.equal(MENU.some((m) => m.id === pick?.itemId), false);
 });
 
-test("juan-loose1: soup stays, small rice and two loose tortillas are added, note stays on the tacos", async () => {
+test("loose-soup-order: soup stays, small rice and two loose tortillas are added, note stays on the tacos", async () => {
   const r: any = await shadowOrderFromTurns(turns as any, missStub());
   const c = r.cart;
   const dump = JSON.stringify(c.map((l: any) => ({ id: l.itemId, q: l.quantity, m: opts(l), n: note(l) })));
@@ -160,7 +160,7 @@ test("juan-loose1: soup stays, small rice and two loose tortillas are added, not
   assert.equal(nameFromTranscriptInfo(turns as any)?.name, "Nia");
 });
 
-test("juan-loose1: a cancel removes the soup, the rice, and the tortillas; another line's count is not copied", () => {
+test("loose-soup-order: a cancel removes the soup, the rice, and the tortillas; another line's count is not copied", () => {
   const cancel = [
     { speaker: "caller", text: "¿Me puede poner un pozole rojo?" },
     { speaker: "caller", text: "No, quítame el pozole." },
@@ -184,7 +184,7 @@ test("juan-loose1: a cancel removes the soup, the rice, and the tortillas; anoth
   assert.equal(none.length, 0);
 });
 
-test("juan-loose1: an uncancelled remove stays blocked, and a spoken cancel or smaller count does not", () => {
+test("loose-soup-order: an uncancelled remove stays blocked, and a spoken cancel or smaller count does not", () => {
   const soup = [{ itemId: POZ.id, quantity: 3, modifiers: [] }];
   const rice = [{ itemId: RICE.id, quantity: 2, modifiers: [] }];
   const tort = [{ itemId: "sq-tortillas-extras-1-x-tortilla-comal-ADELFI", quantity: 2, squareVariationId: LOOSE_VAR, modifiers: [] }];
@@ -231,7 +231,7 @@ test("juan-loose1: an uncancelled remove stays blocked, and a spoken cancel or s
   assert.equal(held[0].quantity, 3);
 });
 
-test("juan-loose1: grande rice is the other side, and the note does not leave the tacos", () => {
+test("loose-soup-order: grande rice is the other side, and the note does not leave the tacos", () => {
   const cart: any[] = [];
   retainSpokenOrder(cart, [
     { speaker: "caller", text: "Me pone un plato de arroz." },
@@ -277,7 +277,7 @@ async function sevenLines(menu: any[], catalog: PosCatalog | null) {
   assert.equal(c.filter((l: any) => note(l).includes(NOTE)).length, 1, dump);
 }
 
-test("juan-loose1: the full phone menu still keeps the seven lines, with the single tortilla coming from the catalog", async () => {
+test("loose-soup-order: the full phone menu still keeps the seven lines, with the single tortilla coming from the catalog", async () => {
   const full = phoneMenu();
   assert.ok(full.length > MENU.length);
   assert.equal(full.some((m) => m.squareVariationId === LOOSE_VAR), false);
@@ -286,7 +286,7 @@ test("juan-loose1: the full phone menu still keeps the seven lines, with the sin
   await sevenLines(full, MAC_CATALOG);
 });
 
-test("juan-loose1: the on-disk POS cache is what supplies the two individual comal tortillas", async (t) => {
+test("loose-soup-order: the on-disk POS cache is what supplies the two individual comal tortillas", async (t) => {
   const disk = cachedPosCatalog();
   if (!disk) return t.skip("services/api/data/logs/pos-catalog.json is not on this machine");
   const item = disk.items.find((i) => i.id === LOOSE_ITEM);
