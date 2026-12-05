@@ -200,7 +200,7 @@ test("a sold-out dish is not added when the caller orders something else", async
 });
 
 test("a verb or a question word is not the customer name", () => {
-  for (const word of ["Puedes", "Puedo", "Tienes", "Quiero"]) {
+  for (const word of ["Puedes", "Puedo", "Tienes", "Quiero", "Quisiera", "Podemos"]) {
     const turns = [
       { speaker: "staff" as const, text: "¿A nombre de quién?" },
       { speaker: "caller" as const, text: word },
@@ -208,6 +208,64 @@ test("a verb or a question word is not the customer name", () => {
     assert.equal(nameFromTranscriptInfo(turns)?.name || null, null, word);
     assert.equal(nameFromTranscript(turns), null, word);
   }
+  assert.equal(nameFromTranscriptInfo([
+    { speaker: "staff", text: "¿A nombre de quién?" },
+    { speaker: "caller", text: "Quiero, me llamo Nia." },
+  ])?.name, "Nia");
+  for (const phrase of ["Tres Tacos", "Two Tacos", "4 burritos"]) {
+    assert.equal(nameFromAnswer(phrase), null, phrase);
+    assert.equal(nameFromTranscriptInfo([
+      { speaker: "staff", text: "¿Tu nombre?" },
+      { speaker: "caller", text: phrase },
+    ])?.name || null, null, phrase);
+  }
+});
+
+test("a readback the caller accepts is still an order", () => {
+  const keep = (caller: string) => {
+    const cart = [{ itemId: "sq-taco-TAR7L5", quantity: 2, modifiers: [{ step: "(B) T Carnes / Meats Opciones", option: "Pollo / Chicken" }] }];
+    applySpokenRepairs(cart, [
+      { speaker: "staff", text: "Te tengo dos tacos de pollo." },
+      { speaker: "caller", text: caller },
+    ], menu);
+    assert.equal(cart.length, 1, caller);
+    assert.equal(cart[0].quantity, 2, caller);
+  };
+  keep("Va, así está.");
+  keep("Lo de siempre.");
+});
+
+test("a polite question is not a delivery refusal", async () => {
+  const order = await shadow([
+    { text: "¿No me lo pueden mandar a la calle Roble 18?" },
+    { speaker: "staff", text: "Sí, lo mandamos." },
+    { text: "Un taco de pollo." },
+  ]);
+  assert.equal(order.fulfillment, "DELIVERY");
+});
+
+test("a drink swap keeps the new drink and drops the old one", () => {
+  const pepsi = menu.find((item) => /^sq-drink-pepsi-/i.test(item.id));
+  const sprite = menu.find((item) => /sprite/i.test(item.id) && /drink/i.test(item.id));
+  assert.ok(pepsi && sprite);
+  const cart = [{ itemId: pepsi!.id, quantity: 1, modifiers: [] }];
+  applySpokenRepairs(cart, [
+    { speaker: "caller", text: "A pepsi." },
+    { speaker: "caller", text: "Actually a sprite instead." },
+  ], menu);
+  assert.equal(cart.some((line) => /pepsi/i.test(line.itemId)), false);
+  assert.equal(cart.some((line) => /sprite/i.test(line.itemId)), true);
+});
+
+test("an item that sold out, with no other order, does not stay", () => {
+  const cart: any[] = [{ itemId: "sq-quesadilla-HLT6CR", quantity: 1, modifiers: [{ step: "(B) Q Carnes / Meats", option: "Pollo / Chicken" }] }];
+  applySpokenRepairs(cart, [
+    { speaker: "caller", text: "Me das una quesadilla de pollo." },
+    { speaker: "staff", text: "Se terminó la masa, ya no hay." },
+    { speaker: "caller", text: "Ah, bueno. Gracias." },
+  ], menu);
+  assert.equal(cart.length, 0);
+  assert.equal(cart.unavailableOrder, true);
 });
 
 test("a steamed taco filling change stays one order and does not add plain tacos", async () => {

@@ -399,12 +399,25 @@ export function aliasDrinkSquare(text: string): string {
 const SODA = /\b(fanta|sprite|squirt|coca|coke|pepsi|sangria)\b/;
 function sodaId(menu: any[], word: string): string | null {
   const key = word.replace(/s$/, "");
-  const row = (menu || []).find((item) => new RegExp(`^sq-drink-${key}-`, "i").test(String(item?.id || "")));
-  return row?.id || null;
+  const rows = menu || [];
+  const single = rows.find((item) => new RegExp(`^sq-drink-${key}-`, "i").test(String(item?.id || "")));
+  if (single) return single.id;
+  // A family item repeats the variation's own flavor before its suffix (…-squirt-squirt-AIHAAZ).
+  // That suffix is the single-flavor row. Do not ring the shared family id, and do not mint a suffix.
+  const variation = rows.find((item) => {
+    const aliases = (item?.aliases || []).map((alias: string) => String(alias).toLowerCase());
+    return aliases.includes(key) && new RegExp(`-${key}-[A-Z0-9]{6}$`, "i").test(String(item?.id || ""));
+  });
+  const suffix = variation && String(variation.id).match(/-([A-Z0-9]{6})$/i)?.[1];
+  return suffix ? `sq-drink-${key}-${suffix}` : null;
 }
 function flavorOfDrinkId(id: string): string {
   const named = String(id || "").match(/^sq-drink-([a-z]+)-/i);
   return named ? named[1].toLowerCase() : "";
+}
+function lineIsFlavor(id: string, flavor: string): boolean {
+  const key = flavor.replace(/s$/, "");
+  return flavorOfDrinkId(id) === key || new RegExp(`-${key}-${key}-`, "i").test(id) || new RegExp(`^sq-drink-${key}-`, "i").test(id);
 }
 function settleDrinks(cart: any[], turns: Turn[], menu: any[]): boolean {
   let changed = false;
@@ -417,15 +430,17 @@ function settleDrinks(cart: any[], turns: Turn[], menu: any[]): boolean {
     const m = text.match(SODA);
     if (!m) continue;
     const flavor = m[1].replace(/s$/, "");
-    const switching = /\bmejor\b|\binstead\b|\ben vez\b|\bcambio\b/.test(text);
-    if (switching && previous && previous !== flavor) {
+    const switching = previous && previous !== flavor && /\b(?:mejor|instead|rather|actually|en vez|cambio|swap)\b/.test(text);
+    if (switching) {
       const id = sodaId(menu, flavor);
-      for (let i = cart.length - 1; i >= 0; i--) {
-        if (flavorOfDrinkId(cart[i].itemId) === previous) { cart.splice(i, 1); changed = true; }
-      }
-      if (id && !cart.some((line) => line.itemId === id)) {
-        cart.push({ itemId: id, quantity: 1, modifiers: [], readback: flavor });
-        changed = true;
+      if (id) {
+        for (let i = cart.length - 1; i >= 0; i--) {
+          if (lineIsFlavor(String(cart[i].itemId), previous)) { cart.splice(i, 1); changed = true; }
+        }
+        if (!cart.some((line) => line.itemId === id || lineIsFlavor(String(line.itemId), flavor))) {
+          cart.push({ itemId: id, quantity: 1, modifiers: [], readback: flavor });
+          changed = true;
+        }
       }
     }
     previous = flavor;
@@ -525,17 +540,42 @@ function keepSpokenTacoCount(cart: any[], turns: Turn[]): boolean {
   return false;
 }
 
-/** The caller said this is not a delivery. */
+function callerTurns(turns: Turn[]): Turn[] {
+  return turns.filter((turn) => !turn.speaker || turn.speaker === "caller");
+}
+function asksToSend(text: string): boolean {
+  return /\b(?:mand\w*|envi\w*|traig\w*|traer|entreg\w*|deliver\w*|send)\b/.test(plain(text));
+}
+function givesPlace(text: string): boolean {
+  const spoken = plain(text);
+  return /\b(?:calle|direccion|street|avenida|boulevard|blvd|avenida)\b/.test(spoken) || (/\b(?:casa|house|apto|apartamento)\b/.test(spoken) && /\d/.test(spoken));
+}
+/** A statement that refuses receiving the order. A question, including a polite "no", is not a refusal. */
+function statesNoDelivery(text: string): boolean {
+  if (/[?¿]/.test(text)) return false;
+  const spoken = plain(text);
+  if (asksToSend(spoken) && !/\bno\b/.test(spoken)) return false;
+  const refuses = /\bno\b(?:\s+\w+){0,5}\s+(?:es\s+)?(?:para\s+)?(?:el\s+|la\s+)?(?:delivery|domicilio|envio|entrega)\b/.test(spoken);
+  const willPickUp = /\b(?:paso|voy|ire|recojo|pick)\b/.test(spoken) && /\b(?:recoger|buscar|up|por)\b/.test(spoken);
+  return refuses || willPickUp;
+}
+/** The caller said this is not a delivery. A request that comes with a place is not a decline. */
 export function deliveryDeclined(turns: Turn[]): boolean {
-  const caller = callerText(turns);
-  return /\bno\b[^|]{0,40}\b(?:delivery|domicilio)\b|\bno es para (?:el )?delivery\b|\byo paso por\b|\bpaso por ella\b/.test(caller);
+  const callers = callerTurns(turns);
+  const asked = callers.some((turn) => asksToSend(String(turn.text || "")) || /\b(?:a domicilio|for delivery|deliver)\b/.test(plain(String(turn.text || ""))));
+  const placed = callers.some((turn) => givesPlace(String(turn.text || "")));
+  if (asked && placed) return false;
+  return callers.some((turn) => statesNoDelivery(String(turn.text || "")));
 }
 /** Caller asked to receive the order and gave a place. A negated delivery, or only the store's own address, stays unset. */
 export function spokenDelivery(turns: Turn[]): boolean {
   const caller = callerText(turns);
   if (deliveryDeclined(turns) || /\bpick ?up\b|\bpara recoger\b/.test(caller)) return false;
-  if (!/\b(?:a domicilio|envios? a domicilio|for delivery|deliver to)\b/.test(caller)) return false;
-  return /\b(?:calle|direccion|street|avenida|boulevard|blvd)\b/.test(caller);
+  if (!/\b(?:a domicilio|envios? a domicilio|for delivery|deliver to|mand\w*|envi\w*)\b/.test(caller)) return false;
+  return callersGivePlace(turns);
+}
+function callersGivePlace(turns: Turn[]): boolean {
+  return callerTurns(turns).some((turn) => givesPlace(String(turn.text || "")));
 }
 
 export function applySpokenRepairs(cart: any[], turns: Turn[], menu: any[]): boolean {
@@ -585,15 +625,51 @@ function isOnlyAsk(text: string): boolean {
   const counted = new RegExp(`\\b(?:${NUMW})\\s+(?!de\\b|minut)[a-z]{3,}`).test(spoken);
   return !(named && (act || counted));
 }
+function isRefusal(text: string): boolean {
+  const spoken = plain(text);
+  return /^(?:no|nel|nop|nope)\b/.test(spoken) && !/\b(?:si|yes|claro)\b/.test(spoken);
+}
+function isFarewell(text: string): boolean {
+  const spoken = plain(text);
+  return spoken.split(" ").length <= 3 && /\b(?:bye|adios|gracias|thanks|chao)\b/.test(spoken) && !/\b(?:si|yes|ok|claro|sale)\b/.test(spoken);
+}
+/** Staff listed what the order is, and the caller agreed. Any short agreement counts, not one yes-word. */
+function callerConfirmedReadback(turns: Turn[]): boolean {
+  for (let i = 0; i < turns.length; i++) {
+    if (turns[i].speaker !== "staff") continue;
+    const spoken = plain(String(turns[i].text || ""));
+    const listed = dishIndex(String(turns[i].text || "")) >= 0 || new RegExp(`\\b(?:${NUMW})\\b`).test(spoken);
+    const recap = listed && /\b(?:tengo|serian|seria|entonces|queda|order|orden|son)\b/.test(spoken);
+    if (!recap) continue;
+    const next = turns.slice(i + 1).find((turn) => !turn.speaker || turn.speaker === "caller");
+    if (!next) continue;
+    const reply = String(next.text || "");
+    if (/[?¿]/.test(reply) || isRefusal(reply) || isFarewell(reply)) continue;
+    if (plain(reply).split(" ").filter(Boolean).length <= 8) return true;
+  }
+  return false;
+}
+function standingOrder(text: string): boolean {
+  return /\b(?:de siempre|lo mismo|the usual|as usual|same as)\b/.test(plain(text));
+}
 function callerAffirmedAnOffer(turns: Turn[]): boolean {
+  if (callerConfirmedReadback(turns)) return true;
   let offered = false;
   for (const turn of turns) {
     const text = String(turn.text || "");
-    if (turn.speaker === "staff" && ASKED_DISH.some((dish) => dish.said.test(plain(text)))) offered = true;
+    if (turn.speaker === "staff" && (dishIndex(text) >= 0 || new RegExp(`\\b(?:${NUMW})\\b`).test(plain(text)))) offered = true;
     if (turn.speaker === "staff") continue;
-    if (offered && /^(?:si|aja|ok|okay|yes|yeah|yep|claro|por favor|sale|va)[.!]?$/.test(plain(text))) return true;
+    if (standingOrder(text)) return true;
+    if (offered && !isRefusal(text) && !isFarewell(text) && !/[?¿]/.test(text) && plain(text).split(" ").filter(Boolean).length <= 4) return true;
   }
   return false;
+}
+function staffSoldOutAt(turns: Turn[]): number {
+  for (let i = turns.length - 1; i >= 0; i--) {
+    if (turns[i].speaker !== "staff") continue;
+    if (/\b(?:ya no hay|no hay|se (?:me |nos |le )?(?:acab|termin)|sold out|ran out|out of|don t have|dont have)\b/.test(plain(String(turns[i].text || "")))) return i;
+  }
+  return -1;
 }
 /** A question or a sold-out dish is not an order. A call that never orders ends empty. */
 function dropAskedOrUnavailable(cart: any[], turns: Turn[]): boolean {
@@ -613,11 +689,38 @@ function dropAskedOrUnavailable(cart: any[], turns: Turn[]): boolean {
     const spoken = plain(text);
     const named = dishIndex(text);
     const act = ORDER_ACT.test(spoken) || new RegExp(`\\b(?:${NUMW})\\s+(?:de\\s+[a-z]{3,}|tacos?|quesadillas?|gorditas?|burritos?|tortas?|sopes?|orden(?:es)?)\\b`).test(spoken);
-    const counted = new RegExp(`\\b(?:${NUMW})\\s+(?!de\\b|minut)[a-z]{3,}`).test(spoken);
+    const counted = new RegExp(`\\b(?:${NUMW}|a|an|the)\\s+(?!de\\b|minut)[a-z]{3,}`).test(spoken);
+    if (standingOrder(text)) { anyOrder = true; continue; }
     if (!act && named < 0 && !counted) continue;
     anyOrder = true;
     if (named >= 0) { ordered.add(named); pending = null; }
     else if (pending != null && act) { ordered.add(pending); pending = null; }
+  }
+  const soldAt = staffSoldOutAt(turns);
+  const orderedAfter = soldAt >= 0 && turns.slice(soldAt + 1).some((turn) => {
+    if (turn.speaker === "staff") return false;
+    const spoken = plain(String(turn.text || ""));
+    return ORDER_ACT.test(spoken) || dishIndex(String(turn.text || "")) >= 0 || standingOrder(String(turn.text || ""));
+  });
+  if (soldAt >= 0 && !orderedAfter) {
+    const said = plain(String(turns[soldAt].text || ""));
+    let named = dishIndex(String(turns[soldAt].text || ""));
+    if (named < 0) {
+      const prior = turns.slice(0, soldAt).reverse().find((turn) => turn.speaker !== "staff" && dishIndex(String(turn.text || "")) >= 0);
+      if (prior) named = dishIndex(String(prior.text || ""));
+    }
+    const ingredient = /\b(?:masa|dough|tortillas?)\b/.test(said);
+    if (ingredient) {
+      cart.length = 0;
+      (cart as any).unavailableOrder = true;
+      return before > 0;
+    }
+    if (named >= 0) {
+      for (let i = cart.length - 1; i >= 0; i--) {
+        if (ASKED_DISH[named].id.test(String(cart[i].itemId))) cart.splice(i, 1);
+      }
+      if (!cart.length) (cart as any).unavailableOrder = true;
+    }
   }
   if (!anyOrder) {
     cart.length = 0;
@@ -654,7 +757,7 @@ function keepOneVaporOrder(cart: any[], turns: Turn[]): boolean {
     const note = (vapor[0].elviNotes || []).join(" ");
     const sum = [...note.matchAll(/(\d+)\s+(?:papa|frijol|prensado|pollo|queso)/g)].reduce((n, m) => n + Number(m[1]), 0);
     const have = Number(vapor[0].quantity) || 1;
-    if (sum === 5 && have > want) vapor[0].quantity = want;
+    if (have > want) vapor[0].quantity = want;
   }
   return cart.map((line) => `${line.itemId}:${line.quantity}`).join(",") !== before;
 }

@@ -423,6 +423,8 @@ export function qdStyleAnswer(text: string, history: Array<{ role: string; text:
   const asks = history.filter((h) => h.role === "assistant").slice(-3).map((h) => h.text);
   const last = asks[asks.length - 1] || "";
   if (!/REGULAR Dorada o DELUXE Preparada\?/i.test(last)) return null;
+  const alreadyChose = history.some((turn) => turn.role === "customer" && /\b(?:regular(?:es)?|preparad|deluxe)\b/iu.test(turn.text));
+  if (alreadyChose) return null;
   if (/\b(?:regular(?:es)?|normal(?:es)?|sencill|deluxe|preparad|no\b)/iu.test(text)) return null;
   if (!/^\W*(?:ah,?\s+|eh,?\s+)?(?:s[ií]|yes|yeah|claro|aj[aá]|okay|ok|las\s+(?:dos|tres|cuatro)|todas)(?!\p{L})/iu.test(text)) return null;
   const staffAsked = /\b(?:deluxe|preparad[oa]s?)\b/iu.test(staffRecent) && /\?/.test(staffRecent) && !/\bo\s+(?:normal|regular)/iu.test(staffRecent);
@@ -4042,7 +4044,9 @@ export async function shadowOrderFromTurns(turns: CallTurn[], run: ShadowTurn) {
     // juan1/prep3: staff "¿Te gustaría preparada deluxe?" → "sí, por favor" upgrades REG→DELUXE (no second Dorada).
     { const ld: any = [...cart].reverse().find((l: any) => l.itemId === DORADA_REG_ID || l.itemId === DORADA_DELUXE_ID);
       const yes = /^\W*(?:s[ií]|yes|ok(?:ay)?|por\s+favor|please|aj[aá]|claro)(?:\W|$)/iu.test(t.text) && !dishesNamed(t.text).size && !/\bregular(?:es)?\b/iu.test(t.text);
-      if (ld && yes && /\b(?:preparad[oa]|deluxe)\b[^?]*\?/iu.test(lastStaff)) {
+      const styleAlready = history.some((turn) => turn.role === "customer" && /^\W*(?:no[, ]+)?(?:regular(?:es)?|preparad\w*|deluxe)\b/iu.test(turn.text));
+      const namesStyle = /\b(?:regular(?:es)?|preparad|deluxe)\b/iu.test(t.text);
+      if (ld && yes && /\b(?:preparad[oa]|deluxe)\b[^?]*\?/iu.test(lastStaff) && !(styleAlready && !namesStyle)) {
         ld.itemId = DORADA_DELUXE_ID;
         ld.modifiers = (ld.modifiers || []).map((m: any) => /\(QD\)\s*(REGULAR Dorada|DELUXE Preparada)/i.test(String(m.option)) ? { ...m, option: "(QD) DELUXE Preparada" } : m);
         if (!(ld.modifiers || []).some((m: any) => /DELUXE Preparada/i.test(String(m.option)))) {
@@ -8111,6 +8115,7 @@ export async function shadowOrderFromTurns(turns: CallTurn[], run: ShadowTurn) {
     steps.push({ source: "end-capture-must-not", heard: "kept the spoken item, variation, and count" });
   if (Array.isArray(menuEnd) && applySpokenRepairs(cart as any[], origTurns as any, menuEnd as any[]))
     steps.push({ source: "end-spoken-repairs", heard: "kept each spoken line" });
+  if ((cart as any).unavailableOrder && !(steps as any).reviewReason) (steps as any).reviewReason = "sold out";
   if (deliveryDeclined(origTurns as any)) { if (fulfillment === "DELIVERY") fulfillment = null; }
   else if (cart.length && spokenDelivery(origTurns as any)) fulfillment = "DELIVERY";
   if (decided.review && !(steps as any).reviewReason) (steps as any).reviewReason = decided.review;
