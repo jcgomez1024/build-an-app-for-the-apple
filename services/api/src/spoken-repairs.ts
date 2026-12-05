@@ -432,7 +432,9 @@ function settleDrinks(cart: any[], turns: Turn[], menu: any[]): boolean {
     if (!m) continue;
     const flavor = m[1].replace(/s$/, "");
     const adding = /\b(?:\by\b|\band\b|tambien|also|plus|otra|another|ademas)\b/.test(text);
-    const switching = previous && previous !== flavor && !adding;
+    const forSomeoneElse = /\bquiere\b/.test(text);
+    const correcting = /\b(?:mejor|instead|rather|actually|en vez|en lugar|cambio|cambia|scratch|reemplaz)\b/.test(text) || /\bmake it\b/.test(text);
+    const switching = previous && previous !== flavor && !adding && !forSomeoneElse && correcting;
     if (switching) {
       const id = sodaId(menu, flavor);
       if (id) {

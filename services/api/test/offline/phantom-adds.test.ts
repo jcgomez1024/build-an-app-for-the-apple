@@ -26,8 +26,8 @@ test("a shorter word does not name a pack, a dip, an extras row, or a side", () 
   assert.equal(catalogAddAllowed("Sides Arroz / Rice", "tomatillos comes on the side"), false);
   assert.equal(catalogAddAllowed("Sides Arroz / Rice", "and one side of rice"), true);
   assert.equal(catalogAddAllowed("Platillo de Guisado", "Tengo carnes y guisados."), false);
-  assert.equal(catalogAddAllowed("Menudo con Pata", "¿Me puede poner un menudo con pata?"), true);
-  assert.equal(catalogAddAllowed("Coctel de Camaron / Shrimp Cocktail", "¿Tienen cóctel de camarón?"), true);
+  assert.equal(catalogAddAllowed("Menudo con Pata", "Un menudo que lleve pata."), true);
+  assert.equal(catalogAddAllowed("Coctel de Camaron / Shrimp Cocktail", "El cóctel de camarón, ¿lo manejan?"), true);
 });
 
 test("a greeting yes does not ring Elvis Dip", () => {
@@ -35,7 +35,7 @@ test("a greeting yes does not ring Elvis Dip", () => {
   applyAffirmedStaffList(cart, [
     { speaker: "staff", text: "Cocina Elvis." },
     { speaker: "caller", text: "Sí, buenas tardes." },
-    { speaker: "caller", text: "dos quesadillas de lengua" },
+    { speaker: "caller", text: "Quesadillas de lengua, dos." },
   ], menu);
   assert.equal(cart.some((line) => /elvis-dip/i.test(String(line.itemId))), false);
 });
@@ -44,11 +44,11 @@ test("a total callback is not a new order", () => {
   const turns = [
     { speaker: "staff", text: "Yes." },
     { speaker: "caller", text: "Hi, this is Nia calling back." },
-    { speaker: "caller", text: "I just forgot to get the total." },
+    { speaker: "caller", text: "I forgot to ask the total." },
     { speaker: "staff", text: "The ticket is seven deluxe steak quesadillas, three chicken, and one large rice." },
     { speaker: "caller", text: "Yes." },
-    { speaker: "caller", text: "I just wanted the total price." },
-    { speaker: "caller", text: "Seventy dollars and fifty cents." },
+    { speaker: "caller", text: "I just wanted the total." },
+    { speaker: "caller", text: "That was seventy and a half." },
     { speaker: "caller", text: "Bye." },
   ];
   assert.equal(isTotalOnlyCall(turns), true);
@@ -58,16 +58,16 @@ test("a total callback is not a new order", () => {
 test("staff rice on a total callback does not land, and a real quesadilla order does not grow a dip", async () => {
   const total = await cartIds([
     { speaker: "staff", text: "Yes." },
-    { speaker: "caller", text: "I just forgot to get the total.", language: "en" },
+    { speaker: "caller", text: "I forgot to ask the total.", language: "en" },
     { speaker: "staff", text: "one side of rice grande.", language: "en" },
     { speaker: "caller", text: "Yes.", language: "en" },
-    { speaker: "caller", text: "I just wanted the total price.", language: "en" },
+    { speaker: "caller", text: "I just wanted the total.", language: "en" },
   ]);
   assert.deepEqual(total, []);
   const ordered = await cartIds([
     { speaker: "staff", text: "Cocina Elvis." },
     { speaker: "caller", text: "Sí, buenas tardes." },
-    { speaker: "caller", text: "dos quesadillas de lengua" },
+    { speaker: "caller", text: "Quesadillas de lengua, dos." },
     { speaker: "caller", text: "de maíz" },
     { speaker: "caller", text: "y una de tripa." },
     { speaker: "caller", text: "Nada más." },

@@ -13,7 +13,7 @@ import { isClosingFragment, menuIdForVariation, menuQueryForMatch } from "../../
 const turns = [
   { speaker: "staff", text: "Buenas tardes." },
   { speaker: "caller", text: "Quiero recoger una orden, por favor." },
-  { speaker: "caller", text: "Quisiera tres pozoles para recoger." },
+  { speaker: "caller", text: "Anota tres pozoles; paso a recogerlos." },
   { speaker: "staff", text: "¿Tres pozoles?" },
   { speaker: "caller", text: "Sí, por favor." },
   { speaker: "staff", text: "Le tengo tres pozoles." },
@@ -50,10 +50,10 @@ test("red-pozole-order: full phone menu, greeting filler still matches red pozol
   assert.ok(MENU.some((m) => m.id === POZ));
   assert.ok(MENU.some((m) => m.id === ENCH));
   assert.ok(VAPOR);
-  assert.match(menuQueryForMatch("Quisiera tres pozoles para recoger. Es todo. Nombre. Hasta luego."), /tres pozole/);
+  assert.match(menuQueryForMatch("Anota tres pozoles; paso a recogerlos. Es todo. Nombre. Hasta luego."), /tres pozole/);
   assert.equal(isClosingFragment("Es todo, señorita."), true);
   assert.equal(isClosingFragment("Hasta luego."), true);
-  const dirty = ask("Quisiera tres pozoles para recoger. Es todo. Nombre. Hasta luego.");
+  const dirty = ask("Anota tres pozoles; paso a recogerlos. Es todo. Nombre. Hasta luego.");
   assert.equal(dirty.ok, true, JSON.stringify(dirty));
   assert.equal(dirty.actions[0].itemId, POZ);
   assert.equal(dirty.actions[0].quantity, 3);
@@ -65,13 +65,13 @@ test("red-pozole-order: full phone menu, greeting filler still matches red pozol
 });
 
 test("red-pozole-order: empty model actions still ring 3 default-red pozole; a closing fragment adds nothing", async () => {
-  const added = await guardClaimedAdds({ reply: "", actions: [], language: "es" } as any, "Quisiera tres pozoles para recoger.", "es", MENU as any, []);
+  const added = await guardClaimedAdds({ reply: "", actions: [], language: "es" } as any, "Anota tres pozoles; paso a recogerlos.", "es", MENU as any, []);
   assert.equal(added.actions.length, 1, JSON.stringify(added));
   assert.equal(added.actions[0].itemId, POZ);
   assert.equal(added.actions[0].quantity, 3);
   assert.equal((added.actions[0].modifiers || []).some((m: any) => /puerco|pork|protein/i.test(String(m.option || ""))), false);
   const closing = await guardClaimedAdds({ reply: "", actions: [], language: "es" } as any, "Es todo, señorita.", "es", MENU as any, [
-    { role: "customer", text: "Quisiera tres pozoles para recoger" },
+    { role: "customer", text: "Anota tres pozoles; paso a recogerlos" },
     { role: "assistant", text: "¿Tres pozoles?" },
   ]);
   assert.equal(closing.actions.length, 0, JSON.stringify(closing));
@@ -100,7 +100,7 @@ test("red-pozole-order: caller correction Nia beats the staff guess Sol; a bare 
   assert.equal(confirmed?.name, "Sol");
   assert.notEqual(confirmed?.source, "volunteer");
   assert.equal(nameFromTranscriptInfo([
-    { speaker: "caller", text: "Quisiera tres pozoles para recoger." },
+    { speaker: "caller", text: "Anota tres pozoles; paso a recogerlos." },
     { speaker: "staff", text: "Nia." },
   ]), null);
   assert.equal(nameFromTranscriptInfo(turns as any)?.name, "Nia");

@@ -13,20 +13,20 @@ import { dropUncancelledRemoves, looseComalTortilla, menuIdForVariation, retainS
 
 const turns = [
   { speaker: "staff", text: "Buenas tardes." },
-  { speaker: "caller", text: "¿Me preparas un pozole?" },
+  { speaker: "caller", text: "Empiezo con un pozole." },
   { speaker: "staff", text: "Un pozole. ¿Algo más?" },
-  { speaker: "caller", text: "Y una orden de seis enchiladas." },
+  { speaker: "caller", text: "Siguiente: seis enchiladas." },
   { speaker: "staff", text: "¿De qué las quiere?" },
   { speaker: "caller", text: "Todas de queso." },
   { speaker: "staff", text: "¿Con todo?" },
   { speaker: "caller", text: "Sí, por favor." },
-  { speaker: "caller", text: "¿Y me pone un plato de arroz?" },
+  { speaker: "caller", text: "También un plato de arroz." },
   { speaker: "staff", text: "¿Chico o grande?" },
   { speaker: "caller", text: "Chico." },
-  { speaker: "caller", text: "Una quesadilla dorada preparada de bistec." },
-  { speaker: "caller", text: "Ademas dos quesadillas de comal, de bistec." },
-  { speaker: "caller", text: "Dos tacos de bistec, con la verdura aparte." },
-  { speaker: "caller", text: "Dos tortillas sueltas de comal." },
+  { speaker: "caller", text: "Luego una quesadilla dorada preparada de bistec." },
+  { speaker: "caller", text: "Sumo dos quesadillas de comal de bistec." },
+  { speaker: "caller", text: "Dos tacos de bistec. La verdura va aparte." },
+  { speaker: "caller", text: "Y dos tortillas sueltas de comal." },
   { speaker: "staff", text: "Te tengo el pozole, las enchiladas, el arroz chico, las quesadillas, los tacos y dos tortillas." },
   { speaker: "caller", text: "Sí." },
   { speaker: "staff", text: "¿A nombre de quién?" },
@@ -164,7 +164,7 @@ test("loose-soup-order: a cancel removes the soup, the rice, and the tortillas; 
   const cancel = [
     { speaker: "caller", text: "¿Me puede poner un pozole rojo?" },
     { speaker: "caller", text: "No, quítame el pozole." },
-    { speaker: "caller", text: "¿Y me pone un plato de arroz?" },
+    { speaker: "caller", text: "También un plato de arroz." },
     { speaker: "caller", text: "Ya no quiero el arroz." },
     { speaker: "caller", text: "Dos tacos de bistec y dos tortillas sueltas de comal." },
     { speaker: "caller", text: "Sin las tortillas extras." },
@@ -234,7 +234,7 @@ test("loose-soup-order: an uncancelled remove stays blocked, and a spoken cancel
 test("loose-soup-order: grande rice is the other side, and the note does not leave the tacos", () => {
   const cart: any[] = [];
   retainSpokenOrder(cart, [
-    { speaker: "caller", text: "Me pone un plato de arroz." },
+    { speaker: "caller", text: "Agrega un plato de arroz." },
     { speaker: "staff", text: "¿Chico o grande?" },
     { speaker: "caller", text: "Grande." },
   ] as any, MENU, null);

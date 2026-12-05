@@ -617,14 +617,14 @@ test("más una coca does not add onto the tacos, in ES and EN", () => {
 
 test("otro taco, otra quesadilla, otra más, otro de, and por favor each add one", () => {
   const prior = [
-    { speaker: "caller", text: "Un taco de bistec." },
+    { speaker: "caller", text: "Dame un taco, el de bistec." },
     { speaker: "caller", text: "Una quesadilla de bistec." },
   ];
   const added = (extra: string) => callerSpokenQty([...prior, { speaker: "caller", text: extra }], "taco", "bistec", "");
   assert.equal(added("Y otro taco de bistec."), 2);
   assert.equal(callerSpokenQty([...prior, { speaker: "caller", text: "Otra quesadilla de bistec." }], "quesadilla", "bistec", ""), 2);
   assert.equal(callerSpokenQty([...prior, { speaker: "caller", text: "Otra más de bistec." }], "quesadilla", "bistec", ""), 2);
-  assert.equal(callerSpokenQty([{ speaker: "caller", text: "Un taco de bistec." }, { speaker: "caller", text: "Otro de bistec." }], "taco", "bistec", ""), 2);
+  assert.equal(callerSpokenQty([{ speaker: "caller", text: "Dame un taco, el de bistec." }, { speaker: "caller", text: "Otro de bistec." }], "taco", "bistec", ""), 2);
   assert.equal(callerSpokenQty([{ speaker: "caller", text: "Una quesadilla de bistec." }, { speaker: "caller", text: "Otra de bistec por favor." }], "quesadilla", "bistec", ""), 2);
   assert.equal(callerSpokenQty([{ speaker: "caller", text: "One steak taco." }, { speaker: "caller", text: "And another steak taco." }], "taco", "bistec", ""), 2);
   assert.equal(callerSpokenQty([{ speaker: "caller", text: "Dos tacos de bistec." }, { speaker: "caller", text: "Dos tacos de bistec." }], "taco", "bistec", ""), 2);
@@ -828,7 +828,7 @@ test("otra de birria is the meat, not a dish question", () => {
 test("otro de lo mismo reaches the model", async () => {
   const heard: string[] = [];
   const order: any = await shadowOrderFromTurns([
-    { speaker: "caller", start: 0, end: 1, language: "es", text: "Un taco de bistec." },
+    { speaker: "caller", start: 0, end: 1, language: "es", text: "Dame un taco, el de bistec." },
     { speaker: "staff", start: 1, end: 2, language: "es", text: "Ok." },
     { speaker: "caller", start: 3, end: 4, language: "es", text: "Otro de lo mismo." },
   ] as any, shadowRun((text) => {
@@ -942,7 +942,7 @@ test("dos más and que sean dos ask when two lines are open", async () => {
     : { actions: [], reply: "ok" }));
   assert.match((asked.steps || []).map((step: any) => step.reply).join(" "), /¿Dos más de cuál platillo\?/);
   const separate = [
-    { speaker: "caller", text: "Un taco de bistec." },
+    { speaker: "caller", text: "Dame un taco, el de bistec." },
     { speaker: "caller", text: "Un taco de pollo." },
     { speaker: "caller", text: "Que sean dos." },
   ];
@@ -2263,7 +2263,7 @@ test("a continued bistec and an alias are one open line", () => {
     { speaker: "caller", text: "Dos más." },
   ], "taco", "bistec", ""), 3);
   assert.equal(callerSpokenQty([
-    { speaker: "caller", text: "Hola, buenos días." },
+    { speaker: "caller", text: "Buenos días, ¿hay quien atienda?" },
     { speaker: "caller", text: "Dos tacos de bistec." },
     { speaker: "caller", text: "Dos más." },
   ], "taco", "bistec", ""), 4);

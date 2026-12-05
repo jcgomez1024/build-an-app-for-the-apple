@@ -722,7 +722,7 @@ export const nameFromTranscript = (turns: Array<{ speaker: "caller" | "staff"; t
   const asked = nameFromStaffAsk(turns) || staffProposedName(turns);
   const heard = asked || nameFromStaffVocative(turns);
   if (!heard || isRejectedNameToken(heard.split(/\s+/)[0]) || isCountName(heard) || notACallerName(heard, turns)) return null;
-  if (!asked && !callerSaidThis(heard, turns) && !greetingAddress(heard, turns)) return null;
+  if (!asked && !callerSaidThis(heard, turns) && !echoedAfterMissingAnswer(heard, turns)) return null;
   return heard;
 };
 /** name3p2: same, plus whether the caller gave it in the third person (then it must not be saved to their phone). */
@@ -1105,12 +1105,28 @@ function callerSaidThis(name: string, turns: Array<{ speaker?: string; text: str
     return String(turn.text).split(/[^\p{L}]+/u).includes(raw);
   });
 }
-function greetingAddress(name: string, turns: Array<{ speaker?: string; text: string }>): boolean {
-  const token = foldName(String(name || "").split(/\s+/)[0] || "");
-  const hits = turns.filter((turn) => turn.speaker === "staff" && spokenFold(turn.text).split(/[^a-z]+/).includes(token));
-  if (!hits.length) return false;
-  const greet = /^(?:hola|buen|buena|buenas|buenos|tardes|dias|dia|noche|noches|hey|hi|hello|good|morning|afternoon|evening)$/;
-  return hits.every((turn) => spokenFold(turn.text).split(/[^a-z]+/).filter((word) => word && word !== token).every((word) => greet.test(word)));
+/** Staff said the name immediately after a name question the caller never answered, or right after a short garbled reply. */
+function echoedAfterMissingAnswer(name: string, turns: Array<{ speaker?: string; text: string }>): boolean {
+  const token = String(name || "").split(/\s+/)[0];
+  if (!token) return false;
+  const boundary = new RegExp(`\\b${token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "u");
+  const opens = new RegExp(`^\\s*${token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "u");
+  for (let i = 0; i < turns.length; i++) {
+    const turn = turns[i];
+    if (turn.speaker !== "staff" || !boundary.test(String(turn.text || ""))) continue;
+    const prev = turns[i - 1];
+    if (prev?.speaker === "staff" && /\b(?:nombre|name)\b/iu.test(String(prev.text || "")) && /[?¿]/.test(String(prev.text || ""))) {
+      const longer = new RegExp(`\\b${token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\p{L}`, "iu");
+      if (turns.some((row) => row.speaker === "caller" && longer.test(String(row.text || "")))) continue;
+      return true;
+    }
+    if (prev?.speaker === "caller" && opens.test(String(turn.text || ""))) {
+      const said = String(prev.text || "").trim();
+      const words = said.split(/\s+/).filter(Boolean);
+      if (words.length <= 4 && !/[?¿]/.test(said) && !/\d/.test(said)) return true;
+    }
+  }
+  return false;
 }
 export function nameFromTranscriptInfo(turns: Array<{ speaker: "caller" | "staff"; text: string }>): ReturnType<typeof nameFromTranscriptInfo0> {
   let found = dropSubOrderTicket(nameFromTranscriptCore(turns), turns);
@@ -1134,7 +1150,9 @@ export function nameFromTranscriptInfo(turns: Array<{ speaker: "caller" | "staff
   let name = found.name.split(/\s+/).filter((word) => !FUNCTION_NAME.test(foldName(word))).join(" ");
   const token = foldName(name.split(/\s+/)[0] || "");
   const copula = /^(?:is|es|eres|soy|this)$/.test(token);
-  const unsaidVocative = found.source === "vocative" && !greetingAddress(name, turns) && (copula || !callerSaidThis(name, turns));
+  const said = callerSaidThis(name, turns);
+  const echoed = found.source === "vocative" && echoedAfterMissingAnswer(name, turns);
+  const unsaidVocative = found.source === "vocative" && !said && !echoed;
   if (!name || notACallerName(name, turns) || unsaidVocative) {
     const said = saidByCaller();
     if (said) return { name: said, thirdPerson: false, source: "vocative" };
@@ -1523,7 +1541,7 @@ export function staffProposedName(turns: Array<{ speaker: "caller" | "staff"; te
       || String(t.text).match(/\b([A-ZÁÉÍÓÚÑ][a-záéíóúñü]{2,})\s*,\s*¿?\s*verdad\b/u)
       || String(t.text).trim().match(/^¿?\s*(?:(?:[Dd]on|[Dd]oña|[Ee]res|[Ee]s)\s+)?([A-ZÁÉÍÓÚÑ][a-záéíóúñü]{2,}(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñü]{2,})?)\s*\?$/u); if (!m) continue;
     const name = m[1]; if (isFillerName(name) || NOT_NAME.test(name) || NOT_NAMES.test(name) || NOT_STAFF_NAME.test(name) || isNumberName(name)) continue;
-    if (/^(?:Comal|Harina|Bistec|Pastor|Delivery|Domicilio|Pickup|Mande|Cu[aá]ntos?|Cu[aá]ntas?|Qu[eé]|D[oó]nde|Adónde|Ad[oó]nde|Algo|Nada|Verdad|Seguro|Preparadas?|Doradas?|Regulares?|Okay|Bueno|Listo|Everything|Anything|Something)$/i.test(name.split(/\s+/)[0])) continue;
+    if (/^(?:Comal|Harina|Bistec|Pastor|Delivery|Domicilio|Pickup|Mande|Cu[aá]ntos?|Cu[aá]ntas?|Qu[eé]|D[oó]nde|Adónde|Ad[oó]nde|Algo|Nada|Verdad|Seguro|Preparadas?|Doradas?|Regulares?|Okay|Bueno|Listo|Everything|Anything|Something|Nombre|Name)$/i.test(name.split(/\s+/)[0])) continue;
     const nx = turns.slice(i + 1).find((x) => x.speaker === "caller");
     const reply = String(nx?.text || "").trim();
     const foldedReply = reply.normalize("NFD").replace(/\p{M}/gu, "");
