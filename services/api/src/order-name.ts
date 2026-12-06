@@ -1137,6 +1137,19 @@ function echoedAfterMissingAnswer(name: string, turns: Array<{ speaker?: string;
   }
   return false;
 }
+/** The caller only repeated, as a question, a name staff had just used to address them. */
+function questionsStaffAddress(name: string, turns: Array<{ speaker?: string; text: string }>): boolean {
+  const token = foldName(String(name || "").split(/\s+/)[0] || "");
+  if (token.length < 3) return false;
+  const has = (text: string) => spokenFold(text).split(/[^a-z]+/).includes(token);
+  const stated = turns.some((turn) => (!turn.speaker || turn.speaker === "caller") && !/[?¿]/.test(String(turn.text || "")) && has(String(turn.text || "")));
+  if (stated) return false;
+  return turns.some((turn, index) => {
+    if (turn.speaker === "staff" || !/[?¿]/.test(String(turn.text || "")) || !has(String(turn.text || ""))) return false;
+    const prev = [...turns.slice(0, index)].reverse().find((row) => row.speaker === "staff");
+    return !!prev && new RegExp(`^\\s*${token}\\b`).test(spokenFold(String(prev.text || "")));
+  });
+}
 function acceptableSpokenName(word: string): string | null {
   const cleaned = cleanFirstName(word) || word;
   if (!cleaned || cleaned.length < 3) return null;
@@ -1150,9 +1163,9 @@ function nameAfterFoodWord(turns: Array<{ speaker: "caller" | "staff"; text: str
     const match = String(turn.text || "").match(/\b(\p{L}{2,})\s*,\s+de\s+(\p{Lu}[\p{L}'-]{2,})\s*[.!]?\s*$/u);
     if (!match) continue;
     const lead = match[1];
-    const leadIsFood = isOrderWord(lead) || /^(?:rojo|roja|verde|verdes|blanco|blanca|negro|negra)$/iu.test(lead);
-    if (!leadIsFood) continue;
+    if (!isOrderWord(lead)) continue;
     const name = acceptableSpokenName(match[2]);
+    if (name && isOrderWord(name)) continue;
     if (name) return name;
   }
   return null;
@@ -1226,10 +1239,10 @@ export function nameFromTranscriptInfo(turns: Array<{ speaker: "caller" | "staff
   let name = found.name.split(/\s+/).filter((word) => !FUNCTION_NAME.test(foldName(word))).join(" ");
   const token = foldName(name.split(/\s+/)[0] || "");
   const copula = /^(?:is|es|eres|soy|this)$/.test(token);
-  const said = callerSaidThis(name, turns);
+  const said = callerSaidThis(name, turns) && !questionsStaffAddress(name, turns);
   const echoed = found.source === "vocative" && echoedAfterMissingAnswer(name, turns);
   const unsaidVocative = found.source === "vocative" && !said && !echoed;
-  if (!name || notACallerName(name, turns) || unsaidVocative) {
+  if (!name || notACallerName(name, turns) || unsaidVocative || questionsStaffAddress(name, turns)) {
     const said = saidByCaller();
     if (said) return { name: said, thirdPerson: false, source: "vocative" };
     const proposed = staffProposedName(turns);

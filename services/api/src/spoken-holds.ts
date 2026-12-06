@@ -196,7 +196,12 @@ function dishWords(text: string): string[] {
 function isRefusal(text: string): boolean {
   const spoken = plain(text);
   if (/\bno hay problema\b|\bno hay de que\b/.test(spoken)) return false;
+  if (/\bacab\w*\s+de\b/.test(spoken) && !/\bse\s+(?:\w+\s+){0,2}acab/.test(spoken)) return false;
   if (/\b(?:no hay|no tenemos|no tengo|ya no hay|sold out|out of|not today|don t have|dont have)\b/.test(spoken)) return true;
+  if (/\bse\s+(?:nos\s+|me\s+|les\s+)?(?:acab\w*|termin\w*)\b/.test(spoken)) return true;
+  if (/\bya\s+se\s+(?:acab\w*|termin\w*)\b/.test(spoken)) return true;
+  if (/\b(?:ya\s+)?no\s+(?:nos\s+|me\s+|les\s+)?queda\b/.test(spoken)) return true;
+  if (/\bagotad[oa]s?\b/.test(spoken)) return true;
   return new RegExp(`\\b(?:solamente|solo|nomas|only)\\b`).test(spoken) && new RegExp(`\\b(?:${DAY})\\b`).test(spoken);
 }
 function itemBlob(item: any): string {
@@ -242,7 +247,7 @@ function dropRefusedAsk(cart: any[], turns: Turn[], menu: any[]): boolean {
     const ids = orderedAgain(turns, i, object) ? new Set<string>() : new Set(itemsMatching(menu, object));
     for (let k = cart.length - 1; k >= 0; k--) {
       const meats = lineMeats(cart[k]);
-      const meatGone = meats.length > 0 && meats.every((key) => meatsHere.includes(key)) && /^sq-(?:taco-|qd-|quesadilla-)/.test(String(cart[k].itemId));
+      const meatGone = meats.length > 0 && meats.every((key) => meatsHere.includes(key));
       if (ids.has(String(cart[k].itemId)) || meatGone) { cart.splice(k, 1); changed = true; }
     }
   }

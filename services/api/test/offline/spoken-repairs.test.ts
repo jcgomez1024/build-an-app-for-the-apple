@@ -415,7 +415,7 @@ test("counting earlier orders does not replace the quantity just asked for", () 
 
 test("a name after a food word is kept, and a staff nickname or the word any is not", () => {
   assert.equal(nameFromTranscriptInfo([
-    { speaker: "caller", text: "Es rojo, de Paloma." },
+    { speaker: "caller", text: "Queso, de Paloma." },
   ])?.name, "Paloma");
   assert.equal(nameFromTranscriptInfo([
     { speaker: "staff", text: "Any, you want deluxe or regular?" },
@@ -526,6 +526,38 @@ test("rice being out does not remove a torta that was ordered", () => {
   assert.equal(cart.some((line) => /^sq-torta-/.test(String(line.itemId))), true);
 });
 
+test("sold-out wording removes only the meat that was named", () => {
+  const phrases = [
+    "Ya se acabó el pollo.",
+    "Se nos acabó el pollo.",
+    "Se terminó el pollo.",
+    "No nos queda pollo.",
+    "Ya no queda pollo.",
+    "Está agotado el pollo.",
+    "La carne de pollo está agotada.",
+  ];
+  for (const phrase of phrases) {
+    const cart: any[] = [
+      { itemId: "sq-torta-4GNTTE", quantity: 1, modifiers: [{ step: "(B)", option: "Pollo / Chicken" }] },
+      { itemId: "sq-taco-TAR7L5", quantity: 2, modifiers: [{ step: "(B) T Carnes / Meats Opciones", option: "Alpastor / Roasted Pork" }] },
+    ];
+    applySpokenRepairs(cart, [
+      { speaker: "caller", text: "A chicken torta and two pastor tacos." },
+      { speaker: "staff", text: phrase },
+    ], menu);
+    assert.equal(cart.some((line) => /^sq-torta-/.test(String(line.itemId))), false, phrase);
+    assert.equal(cart.filter((line) => /^sq-taco-/.test(String(line.itemId))).reduce((n, line) => n + (line.quantity || 1), 0), 2, phrase);
+  }
+});
+
+test("repeating a staff address as a question is not the order name", () => {
+  assert.equal(nameFromTranscriptInfo([
+    { speaker: "caller", text: "Two chicken tacos." },
+    { speaker: "staff", text: "Luma, you want deluxe or regular?" },
+    { speaker: "caller", text: "Regular. Luma?" },
+  ]), null);
+});
+
 test("me llevo and voy a querer are a new order even if the last one was fine", () => {
   const cart: any[] = [{ itemId: "sq-taco-TAR7L5", quantity: 2, modifiers: [{ step: "(B) T Carnes / Meats Opciones", option: "Pollo / Chicken" }] }];
   applySpokenRepairs(cart, [
@@ -541,7 +573,8 @@ test("me llevo and voy a querer are a new order even if the last one was fine", 
 
 test("a count then a menu meat is not a name, and a staff address after the order is not either", () => {
   assert.equal(nameFromTranscriptInfo([{ speaker: "caller", text: "Tres, de Carnitas." }]), null);
-  assert.equal(nameFromTranscriptInfo([{ speaker: "caller", text: "Es rojo, de Paloma." }])?.name, "Paloma");
+  assert.equal(nameFromTranscriptInfo([{ speaker: "caller", text: "Queso, de Paloma." }])?.name, "Paloma");
+  assert.equal(nameFromTranscriptInfo([{ speaker: "caller", text: "Queso, de Carnitas." }]), null);
   assert.equal(nameFromTranscriptInfo([
     { speaker: "caller", text: "Two fried quesadillas, steak." },
     { speaker: "staff", text: "Kenzo, you want deluxe or regular?" },
