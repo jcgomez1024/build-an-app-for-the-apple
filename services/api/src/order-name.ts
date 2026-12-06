@@ -81,6 +81,7 @@ export function isRejectedNameToken(word: string): boolean {
   if (/^(?:quier(?:o|es|e|en|emos)|quisier(?:a|as|an|amos)|necesit(?:o|as|a|an|amos)|pid(?:o|es|e|en|emos)|pong(?:o|as|a|an|amos|ame|ale)|pon(?:er|me|ga|gas|le)|dame|deme|danos|mand(?:o|as|a|an|ame|ar)|tra(?:e|es|en|eme)|traig(?:o|as|a|an|ame)|teng(?:o|as|amos)|tien(?:e|es|en)|pued(?:o|es|e|en|a)|podemos|podr(?:ia|ias)|gust(?:a|an|aria)|orden(?:o|as|a|ar|en)|hag(?:o|as|a|an)|haz(?:me|lo)?|want(?:s|ed)?|need(?:s|ed)?|give|gimme|gets?)$/.test(token)) return true;
   if (/^(?:bye|adios|chao|ciao|gracias|thanks|luego)$/.test(token)) return true;
   if (/^(?:ok|okay|aja|wow|yay|ay|uy|oh|ah|eh|um|bueno|perfecto|claro|sale|andale|orale|listo|vale|sip)$/.test(token)) return true;
+  if (/^(?:any|whatever|either|neither)$/.test(token)) return true;
   return false;
 }
 /** "Tres Tacos" / "Two Tacos" / "4 burritos": a count, whatever the number. */
@@ -1139,8 +1140,23 @@ function acceptableSpokenName(word: string): string | null {
   if (NOT_NAMES.test(cleaned) || NOT_NAME.test(cleaned) || isRejectedNameToken(cleaned) || isOrderWord(cleaned) || isNumberName(cleaned)) return null;
   return cleaned;
 }
+/** A food or color word, then "de <Name>", is the name. The food word is not. */
+function nameAfterFoodWord(turns: Array<{ speaker: "caller" | "staff"; text: string }>): string | null {
+  for (const turn of turns) {
+    if (turn.speaker === "staff" || /[?¿]/.test(String(turn.text || ""))) continue;
+    const match = String(turn.text || "").match(/\b(\p{L}{2,})\s*,\s+de\s+(\p{Lu}[\p{L}'-]{2,})\s*[.!]?\s*$/u);
+    if (!match) continue;
+    const lead = match[1];
+    if (!(isRejectedNameToken(lead) || isOrderWord(lead) || NOT_NAMES.test(lead) || NOT_NAME.test(lead))) continue;
+    const name = acceptableSpokenName(match[2]);
+    if (name) return name;
+  }
+  return null;
+}
 /** A name offered as the order closes, or put on an add-on ("me le pones …") and echoed by staff. */
 function spokenTicketName(turns: Array<{ speaker: "caller" | "staff"; text: string }>): { name: string; source: "volunteer" | "staff-ask" } | null {
+  const afterFood = nameAfterFoodWord(turns);
+  if (afterFood) return { name: afterFood, source: "volunteer" };
   const asked = turns.some((turn) => turn.speaker === "staff" && /\b(?:nombre|name|qui[eé]n)\b/iu.test(String(turn.text || "")) && /[?¿]/.test(String(turn.text || "")));
   if (asked) {
     for (const turn of turns) {
