@@ -1150,6 +1150,20 @@ function questionsStaffAddress(name: string, turns: Array<{ speaker?: string; te
     return !!prev && new RegExp(`^\\s*${token}\\b`).test(spokenFold(String(prev.text || "")));
   });
 }
+/** After a name question, "No, <other name>" replaces the name said first. */
+function callerRenamed(turns: Array<{ speaker?: string; text: string }>): string | null {
+  let asked = false;
+  let correction: string | null = null;
+  for (const turn of turns) {
+    if (turn.speaker === "staff" && /\b(?:nombre|name)\b/iu.test(String(turn.text || "")) && /[?¿]/.test(String(turn.text || ""))) asked = true;
+    if (turn.speaker === "staff" || !asked) continue;
+    const match = String(turn.text || "").match(/^\s*no\b[,.\s]+(?:(?:es|de|it'?s|its)\s+)?(\p{Lu}[\p{L}'-]{2,})\s*[.!]?\s*$/iu);
+    if (!match) continue;
+    const name = acceptableSpokenName(match[1]);
+    if (name) correction = name;
+  }
+  return correction;
+}
 function acceptableSpokenName(word: string): string | null {
   const cleaned = cleanFirstName(word) || word;
   if (!cleaned || cleaned.length < 3) return null;
@@ -1257,6 +1271,8 @@ export function nameFromTranscriptInfo(turns: Array<{ speaker: "caller" | "staff
     const self = /\b(?:soy|me\s+llamo|mi\s+nombre|my\s+name|i'?m|i\s+am)\b/iu.test(caller);
     if (!capital && !self) return null;
   }
+  const renamed = callerRenamed(turns);
+  if (renamed && foldName(renamed) !== foldName(name)) return { name: renamed, thirdPerson: false, source: "volunteer" };
   return name === found.name ? found : { ...found, name };
 }
 function nameFromTranscriptInfoG(turns: Array<{ speaker: "caller" | "staff"; text: string }>): ReturnType<typeof nameFromTranscriptInfo0> {

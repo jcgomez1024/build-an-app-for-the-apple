@@ -558,6 +558,42 @@ test("repeating a staff address as a question is not the order name", () => {
   ]), null);
 });
 
+test("food that just finished cooking, or a denied shortage, stays on the cart", () => {
+  const start = () => [
+    { itemId: "sq-taco-TAR7L5", quantity: 2, modifiers: [{ step: "(B) T Carnes / Meats Opciones", option: "Pollo / Chicken" }] },
+    { itemId: "sq-sides-arroz-rice-26S6E6", quantity: 1, modifiers: [] },
+  ];
+  for (const phrase of [
+    "El pollo se terminó de cocinar, ya está listo.",
+    "No se nos acaba el pollo, ¿quiere más?",
+    "El arroz se terminó de cocinar.",
+  ]) {
+    const cart = start();
+    applySpokenRepairs(cart, [
+      { speaker: "caller", text: "Two chicken tacos and a rice." },
+      { speaker: "staff", text: phrase },
+    ], menu);
+    assert.equal(cart.some((line) => /^sq-taco-/.test(String(line.itemId))), true, phrase);
+    assert.equal(cart.some((line) => /arroz-rice/.test(String(line.itemId)) && !/frijole/.test(String(line.itemId))), true, phrase);
+  }
+  const gone: any[] = start();
+  applySpokenRepairs(gone, [
+    { speaker: "caller", text: "Two chicken tacos and a rice." },
+    { speaker: "staff", text: "Ya se acabó el pollo." },
+  ], menu);
+  assert.equal(gone.some((line) => /^sq-taco-/.test(String(line.itemId))), false);
+  assert.equal(gone.some((line) => /arroz-rice/.test(String(line.itemId))), true);
+});
+
+test("a later no replaces the name given first", () => {
+  assert.equal(nameFromTranscriptInfo([
+    { speaker: "staff", text: "¿A nombre de quién?" },
+    { speaker: "caller", text: "Paloma." },
+    { speaker: "staff", text: "Paloma, okay." },
+    { speaker: "caller", text: "No, Luma." },
+  ])?.name, "Luma");
+});
+
 test("me llevo and voy a querer are a new order even if the last one was fine", () => {
   const cart: any[] = [{ itemId: "sq-taco-TAR7L5", quantity: 2, modifiers: [{ step: "(B) T Carnes / Meats Opciones", option: "Pollo / Chicken" }] }];
   applySpokenRepairs(cart, [

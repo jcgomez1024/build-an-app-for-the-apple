@@ -194,8 +194,13 @@ function dishWords(text: string): string[] {
   return [...new Set(stems)];
 }
 function isRefusal(text: string): boolean {
-  const spoken = plain(text);
+  let spoken = plain(text);
   if (/\bno hay problema\b|\bno hay de que\b/.test(spoken)) return false;
+  // "se terminó de cocinar" / "acabó de freír" is finished cooking, not a shortage.
+  spoken = spoken.replace(/\b(?:se\s+)?(?:nos\s+|me\s+|les\s+)?(?:acab\w*|termin\w*)\s+de\s+[a-z]+(?:ar|er|ir)\b/g, " ");
+  // "no se nos acaba" denies a shortage.
+  spoken = spoken.replace(/\bno\s+se\s+(?:nos\s+|me\s+|les\s+)?(?:acab\w*|termin\w*|agot\w*)\b/g, " ");
+  spoken = spoken.replace(/\bno\s+(?:esta|estan)\s+agotad\w*\b/g, " ");
   if (/\bacab\w*\s+de\b/.test(spoken) && !/\bse\s+(?:\w+\s+){0,2}acab/.test(spoken)) return false;
   if (/\b(?:no hay|no tenemos|no tengo|ya no hay|sold out|out of|not today|don t have|dont have)\b/.test(spoken)) return true;
   if (/\bse\s+(?:nos\s+|me\s+|les\s+)?(?:acab\w*|termin\w*)\b/.test(spoken)) return true;
