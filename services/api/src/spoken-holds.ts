@@ -155,9 +155,11 @@ const ORDER_VERB = /\b(?:quiero|quisiera|me\s+pones|me\s+pone|me\s+das|pongame|p
 const DAY = "lunes|martes|miercoles|jueves|viernes|sabado|domingo|monday|tuesday|wednesday|thursday|friday|saturday|sunday";
 function addsItems(text: string): boolean {
   const spoken = plain(text);
-  if (ORDER_VERB.test(spoken)) return true;
-  return new RegExp(`\\b(?:y|and|tambien|also)\\s+(?:${NUMW})\\s+(?:de\\s+)?(?:${DISH})\\b`).test(spoken)
-    || new RegExp(`\\b(?:${NUMW})\\s+(?:de\\s+)?(?:${DISH})\\b`).test(spoken) && !/\b(?:era|fueron|salio|salieron|llevo|mando|mandaste|trajeron|recibi)\b/.test(spoken);
+  if (ORDER_VERB.test(spoken) || /\b(?:me\s+llevo|voy\s+a\s+llevar|voy\s+a\s+querer|necesit)\b/.test(spoken)) return true;
+  if (new RegExp(`\\b(?:y|and|tambien|also)\\s+(?:${NUMW})\\s+(?:de\\s+)?(?:${DISH})\\b`).test(spoken)) return true;
+  // Past recount ("llevó", "fueron", "me mandaste") is not someone placing that quantity now.
+  if (/\bllev(?:ó|aron)\b/iu.test(text) || /\b(?:era|fueron|sali[oó]|salieron|mand[oó]|mandaste|trajeron|recib[ií])\b/iu.test(text)) return false;
+  return new RegExp(`\\b(?:${NUMW})\\s+(?:de\\s+)?(?:${DISH})\\b`).test(spoken);
 }
 function alreadyReceived(turns: Turn[]): boolean {
   const rows = callers(turns);
@@ -198,8 +200,7 @@ function isRefusal(text: string): boolean {
   return new RegExp(`\\b(?:solamente|solo|nomas|only)\\b`).test(spoken) && new RegExp(`\\b(?:${DAY})\\b`).test(spoken);
 }
 function itemBlob(item: any): string {
-  const options = (item?.modifierGroups || []).flatMap((group: any) => (group.options || []).map((option: any) => String(option?.name || option || "")));
-  return plain([item?.id, item?.name, item?.nameEs, ...(item?.aliases || []), item?.description, ...options].filter(Boolean).join(" "))
+  return plain([item?.id, item?.name, item?.nameEs, ...(item?.aliases || [])].filter(Boolean).join(" "))
     .replace(/\bsudad\w*/g, "vapor").replace(/\bsteamed\b/g, "vapor").replace(/\bchips\b/g, "chip");
 }
 function itemsMatching(menu: any[], text: string): string[] {

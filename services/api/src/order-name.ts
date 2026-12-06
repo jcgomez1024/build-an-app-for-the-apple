@@ -1127,9 +1127,12 @@ function echoedAfterMissingAnswer(name: string, turns: Array<{ speaker?: string;
       return true;
     }
     if (prev?.speaker === "caller" && opens.test(String(turn.text || ""))) {
+      const staff = String(turn.text || "");
+      if (/\b(?:you want|do you want|quieres|te\s+(?:pongo|ponemos)|deluxe\s+or\s+regular|preparad\w*\s+o\s+regular)\b/iu.test(staff)) continue;
       const said = String(prev.text || "").trim();
+      if (/\d/.test(said) || new RegExp(`\\b(?:${DISH_TOKENS.join("|")}|dos|tres|two|three|four|please|quiero|fried|steak)\\b`, "iu").test(said)) continue;
       const words = said.split(/\s+/).filter(Boolean);
-      if (words.length <= 4 && !/[?¿]/.test(said) && !/\d/.test(said)) return true;
+      if (words.length <= 4 && !/[?¿]/.test(said)) return true;
     }
   }
   return false;
@@ -1147,7 +1150,8 @@ function nameAfterFoodWord(turns: Array<{ speaker: "caller" | "staff"; text: str
     const match = String(turn.text || "").match(/\b(\p{L}{2,})\s*,\s+de\s+(\p{Lu}[\p{L}'-]{2,})\s*[.!]?\s*$/u);
     if (!match) continue;
     const lead = match[1];
-    if (!(isRejectedNameToken(lead) || isOrderWord(lead) || NOT_NAMES.test(lead) || NOT_NAME.test(lead))) continue;
+    const leadIsFood = isOrderWord(lead) || /^(?:rojo|roja|verde|verdes|blanco|blanca|negro|negra)$/iu.test(lead);
+    if (!leadIsFood) continue;
     const name = acceptableSpokenName(match[2]);
     if (name) return name;
   }

@@ -496,3 +496,55 @@ test("a meat staff said is gone is not added as a late taco", () => {
   ], menu);
   assert.equal(cart.filter((line) => /taco/.test(String(line.itemId)) && /carnitas/i.test(mods(line))).length, 0);
 });
+
+test("a sauce that is out does not remove the tacos already ordered", () => {
+  const cart: any[] = [{
+    itemId: "sq-taco-TAR7L5",
+    quantity: 3,
+    modifiers: [
+      { step: "(B) T Carnes / Meats Opciones", option: "Pollo / Chicken" },
+      { step: "(C)", option: "Medium Salsa Verde 2oz" },
+    ],
+  }];
+  applySpokenRepairs(cart, [
+    { speaker: "caller", text: "Three chicken tacos." },
+    { speaker: "staff", text: "No hay salsa verde." },
+  ], menu);
+  assert.equal(cart.filter((line) => /^sq-taco-/.test(String(line.itemId))).reduce((n, line) => n + (line.quantity || 1), 0), 3);
+});
+
+test("rice being out does not remove a torta that was ordered", () => {
+  const cart: any[] = [{
+    itemId: "sq-torta-4GNTTE",
+    quantity: 1,
+    modifiers: [{ step: "(C)", option: "Arroz / Rice" }, { step: "(B)", option: "Pollo / Chicken" }],
+  }];
+  applySpokenRepairs(cart, [
+    { speaker: "caller", text: "One chicken torta." },
+    { speaker: "staff", text: "No hay arroz." },
+  ], menu);
+  assert.equal(cart.some((line) => /^sq-torta-/.test(String(line.itemId))), true);
+});
+
+test("me llevo and voy a querer are a new order even if the last one was fine", () => {
+  const cart: any[] = [{ itemId: "sq-taco-TAR7L5", quantity: 2, modifiers: [{ step: "(B) T Carnes / Meats Opciones", option: "Pollo / Chicken" }] }];
+  applySpokenRepairs(cart, [
+    { speaker: "caller", text: "The previous order was fine, me llevo dos tacos de pollo." },
+  ], menu);
+  assert.equal(cart.some((line) => /taco/.test(String(line.itemId))), true);
+  const again: any[] = [{ itemId: "sq-taco-TAR7L5", quantity: 1, modifiers: [{ step: "(B)", option: "Pollo / Chicken" }] }];
+  applySpokenRepairs(again, [
+    { speaker: "caller", text: "Last time was fine. Voy a querer dos tacos, and I need a torta." },
+  ], menu);
+  assert.equal(again.some((line) => /taco/.test(String(line.itemId))), true);
+});
+
+test("a count then a menu meat is not a name, and a staff address after the order is not either", () => {
+  assert.equal(nameFromTranscriptInfo([{ speaker: "caller", text: "Tres, de Carnitas." }]), null);
+  assert.equal(nameFromTranscriptInfo([{ speaker: "caller", text: "Es rojo, de Paloma." }])?.name, "Paloma");
+  assert.equal(nameFromTranscriptInfo([
+    { speaker: "caller", text: "Two fried quesadillas, steak." },
+    { speaker: "staff", text: "Kenzo, you want deluxe or regular?" },
+    { speaker: "caller", text: "Regular." },
+  ]), null);
+});
