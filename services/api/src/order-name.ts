@@ -898,6 +898,7 @@ function volunteeredTicketName(turns: Array<{ speaker: string; text: string }>):
       if (!NOT_NAME.test(m[1]) && !isOrderWord(m[1]) && !/^(?:qu[eé]|se|lo|la|otro|otra|unos|unas|para|por|con|de|el|un|una|yo|disculp\w*|perd[oó]n\w*|permiso)$/iu.test(m[1])) found = cleanFirstName(m[1]) || m[1];
     }
     for (const m of text.matchAll(/\b(?:soy|me\s+llamo|mi\s+nombre\s+es)\s+(\p{Lu}[\p{L}'-]+)/giu)) {
+      if (/[?¿]/.test(text) && /\b(?:c[oó]mo|por qu[eé]|how)\b/iu.test(text)) continue;
       if (!NOT_NAME.test(m[1]) && !isOrderWord(m[1]) && !/^(?:qu[eé]|se|lo|la|otro|otra|unos|unas|para|por|con|de|el|un|una|yo|disculp\w*|perd[oó]n\w*|permiso)$/iu.test(m[1])) found = cleanFirstName(m[1]) || m[1];
     }
   }
@@ -1101,8 +1102,12 @@ function callerSaidThis(name: string, turns: Array<{ speaker?: string; text: str
   const cue = new RegExp(`(?:it'?s|i am|i m|soy|me llamo|mi nombre(?: es)?)\\s+${token}\\b`);
   return turns.some((turn) => {
     if (turn.speaker && turn.speaker !== "caller") return false;
-    if (cue.test(spokenFold(turn.text))) return true;
-    return String(turn.text).split(/[^\p{L}]+/u).includes(raw);
+    const text = String(turn.text || "");
+    // "¿cómo sabe que soy X?" asks why a name was used. It is not the caller giving that name.
+    if (/[?¿]/.test(text) && /\b(?:c[oó]mo|how do you|por qu[eé]|qui[eé]n te)\b/iu.test(text) && cue.test(spokenFold(text))) return false;
+    if (cue.test(spokenFold(text)) && !/[?¿]/.test(text)) return true;
+    if (/[?¿]/.test(text) && cue.test(spokenFold(text))) return false;
+    return text.split(/[^\p{L}]+/u).includes(raw);
   });
 }
 /** Staff said the name immediately after a name question the caller never answered, or right after a short garbled reply. */
@@ -1128,6 +1133,50 @@ function echoedAfterMissingAnswer(name: string, turns: Array<{ speaker?: string;
   }
   return false;
 }
+function acceptableSpokenName(word: string): string | null {
+  const cleaned = cleanFirstName(word) || word;
+  if (!cleaned || cleaned.length < 3) return null;
+  if (NOT_NAMES.test(cleaned) || NOT_NAME.test(cleaned) || isRejectedNameToken(cleaned) || isOrderWord(cleaned) || isNumberName(cleaned)) return null;
+  return cleaned;
+}
+/** A name offered as the order closes, or put on an add-on ("me le pones …") and echoed by staff. */
+function spokenTicketName(turns: Array<{ speaker: "caller" | "staff"; text: string }>): { name: string; source: "volunteer" | "staff-ask" } | null {
+  const asked = turns.some((turn) => turn.speaker === "staff" && /\b(?:nombre|name|qui[eé]n)\b/iu.test(String(turn.text || "")) && /[?¿]/.test(String(turn.text || "")));
+  if (asked) {
+    for (const turn of turns) {
+      if (turn.speaker !== "caller" || /[?¿]/.test(String(turn.text || ""))) continue;
+      const text = String(turn.text || "");
+      const end = text.match(/(?:^|[.!?]\s*)(?:ah|eh|de)\s*,?\s+(\p{Lu}[\p{L}'-]{2,})\s*[.!]?\s*$/iu);
+      if (!end) continue;
+      const name = acceptableSpokenName(end[1]);
+      if (!name) continue;
+      const whole = text.trim().split(/\s+/).length <= 3;
+      const closed = /\b(?:ser[ií]a|es|va a ser|that'?s)\s+todo\b|\bthat'?s all\b|\bnada m[aá]s\b|\bes todo\b/iu.test(text);
+      if (whole || closed) return { name, source: "volunteer" };
+    }
+  }
+  for (let i = 0; i < turns.length; i++) {
+    if (turns[i].speaker !== "staff" || !/\b(?:qui[eé]n|nombre|whose|name)\b/iu.test(String(turns[i].text || ""))) continue;
+    const chunk: Array<{ speaker: "caller" | "staff"; text: string }> = [];
+    for (let j = i + 1; j < turns.length && j < i + 6; j++) {
+      if (turns[j].speaker === "staff") break;
+      chunk.push(turns[j]);
+    }
+    const blob = chunk.map((turn) => turn.text).join(" ");
+    if (!/\b(?:me le pones|ponle|p[oó]ngale|put it under|under the name)\b/iu.test(blob)) continue;
+    const inline = blob.match(/\b(?:me le pones|ponle|p[oó]ngale|put it under|under the name)\s+(\p{L}[\p{L}'-]{2,})/iu);
+    const short = chunk.find((turn) => turn.text.trim().split(/\s+/).length === 1);
+    const token = inline?.[1] || short?.text.trim().replace(/[.!?]/g, "") || "";
+    if (!token) continue;
+    for (const turn of turns.slice(i + 1)) {
+      if (turn.speaker !== "staff") continue;
+      const hit = [...String(turn.text).matchAll(/\p{Lu}[\p{L}'-]{2,}/gu)].map((match) => match[0]).find((word) => foldName(word) === foldName(token));
+      const name = hit ? acceptableSpokenName(hit) : null;
+      if (name) return { name, source: "staff-ask" };
+    }
+  }
+  return null;
+}
 export function nameFromTranscriptInfo(turns: Array<{ speaker: "caller" | "staff"; text: string }>): ReturnType<typeof nameFromTranscriptInfo0> {
   let found = dropSubOrderTicket(nameFromTranscriptCore(turns), turns);
   const saidByCaller = () => {
@@ -1135,7 +1184,12 @@ export function nameFromTranscriptInfo(turns: Array<{ speaker: "caller" | "staff
       if (turn.speaker !== "staff") continue;
       const addressed = String(turn.text).match(/^\s*\p{Lu}[\p{L}'’-]+\s*,\s*(\p{Lu}[\p{L}'’-]+)\s*,/u);
       const token = addressed ? foldName(addressed[1]) : "";
-      const named = token && turns.some((row) => (!row.speaker || row.speaker === "caller") && new RegExp(`(?:it'?s|i am|i m|soy|me llamo|mi nombre(?: es)?)\\s+${token}\\b`).test(spokenFold(row.text)));
+      const named = token && turns.some((row) => {
+        if (row.speaker && row.speaker !== "caller") return false;
+        const text = String(row.text || "");
+        if (/[?¿]/.test(text) && /\b(?:c[oó]mo|how do you|por qu[eé]|qui[eé]n te)\b/iu.test(text)) return false;
+        return new RegExp(`(?:it'?s|i am|i m|soy|me llamo|mi nombre(?: es)?)\\s+${token}\\b`).test(spokenFold(text));
+      });
       if (addressed && named && !notACallerName(addressed[1], turns)) return addressed[1];
     }
     return null;
@@ -1145,6 +1199,8 @@ export function nameFromTranscriptInfo(turns: Array<{ speaker: "caller" | "staff
     if (said) return { name: said, thirdPerson: false, source: "vocative" };
     const proposed = staffProposedName(turns);
     if (proposed && !notACallerName(proposed, turns) && !isProductName(proposed, turns)) return { name: proposed, thirdPerson: false, source: "staff-ask" };
+    const ticket = spokenTicketName(turns);
+    if (ticket && !notACallerName(ticket.name, turns) && !isProductName(ticket.name, turns)) return { name: ticket.name, thirdPerson: false, source: ticket.source };
     return found;
   }
   let name = found.name.split(/\s+/).filter((word) => !FUNCTION_NAME.test(foldName(word))).join(" ");
@@ -1158,6 +1214,8 @@ export function nameFromTranscriptInfo(turns: Array<{ speaker: "caller" | "staff
     if (said) return { name: said, thirdPerson: false, source: "vocative" };
     const proposed = staffProposedName(turns);
     if (proposed && !notACallerName(proposed, turns) && !isProductName(proposed, turns)) return { name: proposed, thirdPerson: false, source: "staff-ask" };
+    const ticket = spokenTicketName(turns);
+    if (ticket && !notACallerName(ticket.name, turns) && !isProductName(ticket.name, turns)) return { name: ticket.name, thirdPerson: false, source: ticket.source };
     return null;
   }
   if (found.source === "volunteer") {

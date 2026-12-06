@@ -5,6 +5,7 @@
 
 import { isAvailQ, isAvailabilityAsk } from "./order-lexicon.js";
 import { applyVaporOrders, vaporOrderCount } from "./readback-pass.js";
+import { applySpokenHolds } from "./spoken-holds.js";
 
 type Turn = { speaker?: string; text?: string };
 
@@ -624,6 +625,7 @@ export function applySpokenRepairs(cart: any[], turns: Turn[], menu: any[]): boo
   if (applyDigoReplacement(cart, turns, menu)) changed = true;
   if (keepOneVaporOrder(cart, turns)) changed = true;
   if (dropAskedOrUnavailable(cart, turns, menu)) changed = true;
+  if (applySpokenHolds(cart, turns, menu)) changed = true;
   return changed;
 }
 const ASKED_DISH: Array<{ said: RegExp; id: RegExp }> = [

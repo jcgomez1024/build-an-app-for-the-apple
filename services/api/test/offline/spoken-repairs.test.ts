@@ -372,3 +372,77 @@ test("digo replaces the first meat", () => {
   assert.equal(cart.some((line) => /pollo|chicken/i.test(mods(line))), false);
   assert.equal(cart.some((line) => /bistec|steak/i.test(mods(line))), true);
 });
+
+test("a fried quesadilla the caller called regular does not stay deluxe", () => {
+  const cart: any[] = [{
+    itemId: "sq-qd-quesadilla-dorada-qd-deluxe-preparada-ZZAV3L",
+    quantity: 2,
+    modifiers: [
+      { step: "(QD) Quesadilla Dorada options", option: "(QD) DELUXE Preparada" },
+      { step: "(B) Q Carnes / Meats", option: "Bistec / Steak" },
+    ],
+  }];
+  applySpokenRepairs(cart, [
+    { speaker: "caller", text: "Four fried quesadillas with steak, the regular." },
+    { speaker: "staff", text: "Deluxe?" },
+    { speaker: "caller", text: "I also need a small rice." },
+  ], menu);
+  assert.equal(/deluxe|preparada/i.test(String(cart[0].itemId)), false);
+  assert.match(mods(cart[0]), /bistec|steak/i);
+  assert.equal(cart.some((line) => /sides-arroz-rice/.test(String(line.itemId)) && !/frijole/.test(String(line.itemId))), true);
+});
+
+test("regular instead of con pata keeps the spoken menudo count", () => {
+  const cart: any[] = [{ itemId: "sq-menudo-con-pata-menudo-32oz-y-tortillas-4-JOVEZG", quantity: 1, modifiers: [] }];
+  applySpokenRepairs(cart, [
+    { speaker: "caller", text: "Me pones tres menudos." },
+    { speaker: "staff", text: "¿Con pata o regular?" },
+    { speaker: "caller", text: "Regular." },
+  ], menu);
+  assert.equal(cart.length, 1);
+  assert.match(String(cart[0].itemId), /menudo-con-tortillas/);
+  assert.equal(cart[0].quantity, 3);
+});
+
+test("a tally of earlier orders does not become the new line's quantity", () => {
+  const cart: any[] = [{ itemId: "sq-quesadilla-HLT6CR", quantity: 7, modifiers: [{ step: "(B) Q Carnes / Meats", option: "Bistec / Steak" }] }];
+  applySpokenRepairs(cart, [
+    { speaker: "caller", text: "Otras dos quesadillas de bistec." },
+    { speaker: "staff", text: "¿De quién sería la orden?" },
+    { speaker: "caller", text: "A esa me le pones" },
+    { speaker: "caller", text: "dustin." },
+    { speaker: "staff", text: "Dustin." },
+    { speaker: "caller", text: "Les puse una, dos, tres, cuatro, cinco, seis, serían siete órdenes." },
+  ], menu);
+  assert.equal(cart[0].quantity, 2);
+  assert.equal(nameFromTranscriptInfo([
+    { speaker: "staff", text: "¿De quién sería la orden?" },
+    { speaker: "caller", text: "A esa me le pones" },
+    { speaker: "caller", text: "dustin." },
+    { speaker: "staff", text: "Dustin." },
+  ])?.name, "Dustin");
+});
+
+test("a name said as the order closes is kept, and a question about a staff name is not", () => {
+  assert.equal(nameFromTranscriptInfo([
+    { speaker: "caller", text: "Ya va a ser todo. Ah, Sergio." },
+    { speaker: "staff", text: "¿Para el nombre de quién sería?" },
+    { speaker: "caller", text: "Okay, gracias." },
+  ])?.name, "Sergio");
+  assert.equal(nameFromTranscriptInfo([
+    { speaker: "staff", text: "Ok, Sergio, deme un momento." },
+    { speaker: "caller", text: "¿Y cómo sabe que soy Sergio?" },
+  ]), null);
+});
+
+test("grilled green onions confirmed asada are the onion side, not a new dish", () => {
+  const cart: any[] = [{ itemId: "sq-taco-TAR7L5", quantity: 1, modifiers: [{ step: "(B) T Carnes / Meats Opciones", option: "Bistec / Steak" }] }];
+  applySpokenRepairs(cart, [
+    { speaker: "caller", text: "Me das un taco de bistec." },
+    { speaker: "caller", text: "Pon unas cebollitas, por favor." },
+    { speaker: "staff", text: "¿Cebollita asada?" },
+    { speaker: "caller", text: "Ajá." },
+  ], menu);
+  assert.equal(cart.some((line) => /cebolla-y-chiles-asados/i.test(String(line.itemId)) || /cebolla y chiles asados/i.test(mods(line))), true);
+  assert.equal(cart.filter((line) => /taco/.test(String(line.itemId))).length, 1);
+});
